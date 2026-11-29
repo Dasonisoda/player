@@ -55,6 +55,37 @@ jobs:
           cp node_modules/@pixiv/three-vrm/lib/three-vrm.module.min.js _site/vendor/three-vrm/
           sed -i -e 's#https://cdn.jsdelivr.net/npm/three@[^/]*/build/three.module.js#../vendor/three/build/three.module.js#' -e 's#https://cdn.jsdelivr.net/npm/three@[^/]*/examples/jsm/#../vendor/three/examples/jsm/#' -e 's#https://cdn.jsdelivr.net/npm/@pixiv/three-vrm@[^/]*/lib/three-vrm.module.min.js#../vendor/three-vrm/three-vrm.module.min.js#' _site/example/vrm.html
           grep -q '"../vendor/three/build/three.module.js"' _site/example/vrm.html
+      # The dev branch's pages at /dev/: the player as it is being developed, ahead of what npm has, with a note on every
+      # page saying so. Built in this run because each deploy replaces the whole site and only main may deploy: after a
+      # push to dev, run this workflow on main (Actions, Pages, Run workflow). If dev does not build, the site goes up
+      # without /dev/. Its pages take the face model and three.js from the copies above
+      - name: The dev branch at /dev/
+        continue-on-error: true
+        run: |
+          set -e
+          work="$RUNNER_TEMP/dev"; site="$RUNNER_TEMP/dev-site"
+          rm -rf "$work" "$site"; mkdir -p "$work" "$site"
+          git fetch --depth=1 origin dev
+          git archive FETCH_HEAD | tar -x -C "$work"
+          (cd "$work" && npm install --no-audit --no-fund && npm run build)
+          cp -r "$work/dist" "$work/example" "$work/characters" "$work/media" "$site/"
+          cp "$work/example/pages-index.html" "$site/index.html"
+          node -e '
+            const fs = require("fs"), path = require("path")
+            const [site, version] = process.argv.slice(1)
+            const walk = (d) => fs.readdirSync(d, { withFileTypes: true }).flatMap((e) => e.isDirectory() ? walk(path.join(d, e.name)) : e.name.endsWith(".html") ? [path.join(d, e.name)] : [])
+            const note = `Development version (the dev branch). npm still has ${version}.`
+            const tag = `<script>addEventListener("DOMContentLoaded", () => { const b = document.createElement("div"); b.textContent = ${JSON.stringify(note)}; b.style.cssText = "position:fixed;z-index:2147483647;left:8px;bottom:8px;max-width:calc(100% - 150px);padding:3px 9px;border-radius:9px;background:#6a4fe6;color:#fff;font:12px/1.4 system-ui,sans-serif;pointer-events:none"; document.body.append(b) })</script>`
+            for (const f of walk(site)) {
+              const s = fs.readFileSync(f, "utf8")
+                .replace(/https:\/\/cdn\.jsdelivr\.net\/npm\/@mediapipe\/tasks-vision@[^/]*\/vision_bundle\.mjs/g, "../../mediapipe/vision_bundle.mjs")
+                .replace(/https:\/\/cdn\.jsdelivr\.net\/npm\/three@[^/]*\/build\/three\.module\.js/g, "../../vendor/three/build/three.module.js")
+                .replace(/https:\/\/cdn\.jsdelivr\.net\/npm\/three@[^/]*\/examples\/jsm\//g, "../../vendor/three/examples/jsm/")
+                .replace(/https:\/\/cdn\.jsdelivr\.net\/npm\/@pixiv\/three-vrm@[^/]*\/lib\/three-vrm\.module\.min\.js/g, "../../vendor/three-vrm/three-vrm.module.min.js")
+              fs.writeFileSync(f, s.replace(/<meta charset="utf-8">/i, (m) => m + tag))
+            }
+          ' "$site" "$(node -p 'require("./package.json").version')"
+          cp -r "$site" _site/dev
       - uses: actions/configure-pages@v5
       - uses: actions/upload-pages-artifact@v3
         with:
