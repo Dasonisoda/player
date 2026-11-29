@@ -943,6 +943,50 @@
       cut: vs(cut), smileWins: s1.map((d, i) => differ(d, s0[i])), smileReacts: r1.map((d, i) => differ(d, r0[i])) }
   }
 
+  /** the touch reaction by gesture, frame by frame: three taps (shy, shy, angry), a hold of 1 s (shy, then the hold's
+   *  after 0.8 s) and six pokes 0.4 s apart (shy, shy, angry, angry, angry, sad). The cheeks' dent and push off and a
+   *  twin player with no reaction drawn in step beside it (the same presses, its own canvas), so a frame differs from
+   *  the neutral face by the reaction alone: each frame's pixels that differ, the faces' greatest weight, how many faces
+   *  there are, and the one on top as touchReactionShown says */
+  window.runReactGestures = async (id) => {
+    const m = bare(await json(id)), { cheeks } = shiftsOf(m), quiet = cheeks.map((q) => ({ ...q, press: 0, squish: 0 })), c = cheeks[0].center
+    const reaction = { expression: 'shy', weight: 0.8, tap: 1.2, poke: { expression: 'angry', from: 3 }, many: { expression: 'sad', from: 6 }, hold: { expression: 'smile', after: 0.8 }, gap: 2 }
+    const twin = document.createElement('canvas'), box = canvas.getBoundingClientRect()
+    twin.style.cssText = `width: ${box.width}px; height: ${box.height}px`
+    document.body.append(twin)
+    const grab = (cv) => { g.canvas.width = cv.width; g.canvas.height = cv.height; g.clearRect(0, 0, cv.width, cv.height); g.drawImage(cv, 0, 0); return g.getImageData(0, 0, cv.width, cv.height).data }
+    const make = async (cv, react) => {
+      const p = new Player(cv, { autoplay: false, followPointer: false, idle: false })
+      await p.load(await filesOf(id, { ...m, rig: { ...m.rig, parts: quiet } }))
+      p.resize(); p.touchReaction = react
+      return p
+    }
+    const play = async (react, presses, frames) => {
+      const a = await make(canvas, react), b = await make(twin, null), pa = a.getPose(), pb = b.getPose()
+      const out = { d: [], full: [], faces: [], top: [], taken: [] }
+      for (let n = 0; n < frames; n++) {
+        for (const [f, phase] of presses) if (f === n) { out.taken.push(a.touch(phase, c[0], c[1])); b.touch(phase, c[0], c[1]) }
+        a.renderPose(pa, 1 / 60); const x = grab(canvas)
+        b.renderPose(pb, 1 / 60); out.d.push(differ(x, grab(twin)))
+        const faces = a.puppet.reactFaces ?? [], top = a.touchReactionShown
+        out.full.push(Math.max(0, ...faces.map((f) => f.shown))); out.faces.push(faces.length); out.top.push(top ? top.expression : null)
+      }
+      a.dispose(); b.dispose()
+      return out
+    }
+    const taps = (downs) => downs.flatMap((f) => [[f, 'down'], [f + 6, 'up']])
+    try {
+      // the twins with no reaction on either: every frame the same (in step, nothing but the reaction tells them apart)
+      const none = await play(null, taps([15, 45, 75]), 120)
+      return {
+        neutralMoves: Math.max(...none.d),
+        taps: await play(reaction, taps([15, 45, 75]), 240),
+        hold: await play(reaction, [[15, 'down'], [75, 'up']], 240),
+        pokes: await play(reaction, taps([15, 39, 63, 87, 111, 135]), 300),
+      }
+    } finally { twin.remove() }
+  }
+
   /** partsSeed: two loads of a model with twitching ears, the same seed, the same frames; another seed, other frames */
   window.runPartsSeed = async (id) => {
     const m = bare(await json(id)), parts = earsOf(m).map((e) => ({ ...e, twitch_every: [1, 2] }))

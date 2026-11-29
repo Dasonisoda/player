@@ -26,6 +26,10 @@ presses and pulls, and soft masses that sway with the body. A page written for 0
 - **The touch reaction** (`player.touchReaction`): while a cheek is held, and 1.2 s after, the model's `shy` expression
   shows at 0.8 (a model built before the standard ids: its own expression labelled as the standard shy one). Another
   expression, another weight or time, or `null` for none; it does not show while the page shows another expression.
+  By gesture (`TouchReaction`, all optional): `poke` from the 3rd quick press of a run, `many` from the 6th, `hold` once
+  a press is held 0.8 s, `gap` the seconds that keep a run going (2). A new expression comes in full before the last one
+  goes, so no frame shows the neutral face between them; `player.touchReactionShown` says which one shows. A page that
+  sets none of these sees every frame as before.
 - **Feel settings** `parts` (all of them) and `partsEar`, `partsCheek`, `partsMass` (each kind on top of it), through
   `setTuning`: 0 turns them off and the picture is as without them; a kind moves at most twice as far as the model's.
   `player.model.parts` lists the parts a model has, so a page offers the settings only where they do something.
@@ -34,7 +38,7 @@ presses and pulls, and soft masses that sway with the body. A page written for 0
 - **Format 4.3**: `rig.parts` and `tuning.parts`, `parts_ear`, `parts_cheek`, `parts_mass` in the schema (in a v3 file,
   `partsEar`, `partsCheek`, `partsMass`). Readers up to 0.6.1 ignore them and draw the same picture, the parts still.
 - `@livliv-dev/player/runtime`: `readParts`, `partsGain` and `PART_KINDS` with their types; on `Puppet`,
-  `parts`, `partsSeed`, `touch()`, `touching`, `touchAt` and `touchReaction`; `LivelyIdle.hold`, which a page driving
+  `parts`, `partsSeed`, `touch()`, `touching`, `touchAt`, `touchReaction` and `touchReactionShown`; `LivelyIdle.hold`, which a page driving
   the runtime itself sets from `puppet.touching` each frame.
 - Limits for `rig.parts` as untrusted input: 32 entries, 8 ears, 4 cheeks, 2 masses, 16 points a spine or a pin's line,
   4 cuts and 8 pins a part, masks of 16 384 points and 65 536 bytes in all (checked before they are decoded); the

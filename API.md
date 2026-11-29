@@ -275,6 +275,24 @@ expression (`setExpression`, the smile included). A hold that hears nothing from
 as a lost `pointerup` would have.
 A recording (`PlaybackPose`) does not carry the pointer: turn touch off while you record.
 
+The reaction can change with the gesture (`TouchReaction`). Presses that each come within `gap` seconds (2) of the last
+one letting go are a run; from the run's `poke.from`-th press (3) `poke`'s expression shows, from its `many.from`-th (6)
+`many`'s, over poke; a press held `hold.after` seconds (0.8) turns to `hold`'s, which stays after it lets go. A press a
+cancel ended starts a new run. `expression: ''` shows nothing for the first presses; a gesture whose expression the
+model does not have is as if not given (many falls back to poke, poke to `expression`), and a number that is not valid
+is its default. One expression gives way to the next without a frame of the neutral face: the new one comes in full,
+then the old one goes. `player.touchReactionShown` says which one is on top and at what weight (null: none).
+
+```js
+player.touchReaction = {
+  expression: 'shy', weight: 0.8, tap: 1.2,
+  poke: { expression: 'angry', from: 3 },   // the 3rd quick press and on
+  many: { expression: 'sad', from: 6 },     // the 6th and on
+  hold: { expression: 'smile', after: 0.8 }, // held 0.8 s
+  gap: 2,
+}
+```
+
 ### Blinks
 
 The idle motion blinks every few seconds (`tuning.blink` sets how often). Halfway through a blink the open eye hands

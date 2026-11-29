@@ -338,6 +338,27 @@ try {
   }
   {
     const id = ids.find((i) => i === 'k01') ?? ids[0]
+    const r = await page.evaluate((a) => window.runReactGestures(a), id)
+    // from the first frame a face is in full until the last before the reaction goes: one in full every frame, and no
+    // frame as near the neutral face as half the least a single face shows (no neutral face between two expressions)
+    const judge = (o, picks, end) => {
+      const start = o.full.findIndex((w) => w === 0.8), win = o.full.slice(start, end)
+      const single = o.d.filter((d, n) => n >= start && n < end && o.faces[n] === 1), floor = Math.min(...single) / 2
+      const swaps = o.faces.filter((k, n) => n >= start && n < end && k > 1).length
+      const ok = start > 0 && win.every((w) => w === 0.8) && o.d.slice(start, end).every((d) => d >= floor) && picks.every(([n, e]) => o.top[n] === e)
+        && o.full.slice(end + 20).every((w) => w === 0) && o.d.slice(end + 20).every((d) => d === 0) && o.taken.filter((t, i) => i % 2 === 0).every(Boolean)
+      return { ok, swaps, least: Math.min(...o.d.slice(start, end)), floor }
+    }
+    // the last press lets go at frame 81 / 75 / 141; the reaction stays 1.2 s (72 frames) after
+    const a = judge(r.taps, [[30, 'shy'], [60, 'shy'], [100, 'angry']], 81 + 72)
+    const b = judge(r.hold, [[40, 'shy'], [61, 'shy'], [62, 'smile'], [140, 'smile']], 75 + 72)
+    const c = judge(r.pokes, [[30, 'shy'], [50, 'shy'], [75, 'angry'], [125, 'angry'], [150, 'sad']], 141 + 72)
+    const ok = r.neutralMoves === 0 && a.ok && b.ok && c.ok && a.swaps > 0 && b.swaps > 0 && c.swaps > 0
+    if (!ok) failed++
+    console.log(`${ok ? 'ok  ' : 'FAIL'} the touch reaction by gesture (${id}): three taps shy, shy, angry; a hold of 1 s shy, then the hold's; six pokes shy, shy, angry x3, sad. Every frame from in full to the end has one face in full and differs from the neutral face by at least ${[a, b, c].map((x) => x.least).join('/')} px (half the least a single face shows: ${[a, b, c].map((x) => Math.round(x.floor)).join('/')}); frames with two faces ${[a, b, c].map((x) => x.swaps).join('/')}; the twins with no reaction ${r.neutralMoves} px apart`)
+  }
+  {
+    const id = ids.find((i) => i === 'k01') ?? ids[0]
     const r = await page.evaluate((a) => window.runPartsSeed(a), id)
     const ok = r.same.every((n) => n === 0) && r.other.some((n) => n > 0) && r.moved.some((n) => n > 0)
     if (!ok) failed++

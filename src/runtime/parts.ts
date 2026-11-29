@@ -788,14 +788,119 @@ export function reactionExpression(expressions: { id: string; label?: string; la
  *  when another expression shows, or with no reaction)
  *  @internal */
 export function stepReaction(shown: number, dt: number, time: number, t: SoftRig['touchT'], held: boolean, r: { weight: number; tap: number } | null, other: boolean): number {
-  const w = r && Number.isFinite(r.weight) ? Math.min(1, Math.max(0, r.weight)) : 0
-  const on = r && !other && (held || (t.up >= t.down && !t.cancel && time - t.up < (Number.isFinite(r.tap) ? r.tap : 0))) ? w : 0
+  const on = reactionOn(time, t, held, r, other)
   if (!(dt > 0)) return shown
   return on > shown ? Math.min(on, shown + dt / REACT_IN) : Math.max(on, shown - dt / REACT_OUT)
 }
 /** a touch reaction comes in and goes in this long (s): quickly and evenly, as a patch half shown draws both faces
  *  @internal */
 export const REACT_IN = 0.12, REACT_OUT = 0.2
+
+/** The weight a touch reaction is shown at now: its own while a cheek is held and `tap` s after the pointer lets go;
+ *  0 after the system took the pointer, while another expression shows, or with no reaction
+ *  @internal */
+export function reactionOn(time: number, t: SoftRig['touchT'], held: boolean, r: { weight: number; tap: number } | null, other: boolean): number {
+  const w = r && Number.isFinite(r.weight) ? Math.min(1, Math.max(0, r.weight)) : 0
+  return r && !other && (held || (t.up >= t.down && !t.cancel && time - t.up < (Number.isFinite(r.tap) ? r.tap : 0))) ? w : 0
+}
+
+/** What a cheek held shows (Puppet.touchReaction): `expression` at `weight`, from the press until `tap` s after the
+ *  pointer lets go. By gesture, others: presses that each come within `gap` s of the last one letting go are a run, and
+ *  from its `poke.from`-th press poke's expression shows, from its `many.from`-th many's (over poke's); a press held
+ *  `hold.after` s turns to hold's, which stays after it lets go. An expression is an id of the model's ('shy' also finds
+ *  a model's own expression labelled as the standard shy one); '' or one the model does not have: none by it (for poke,
+ *  many and hold: as if not given) */
+export interface TouchReaction {
+  expression: string
+  weight: number
+  tap: number
+  /** from the run's `from`-th press (default 3) */
+  poke?: { expression: string; from?: number }
+  /** from the run's `from`-th press (default 6), over poke */
+  many?: { expression: string; from?: number }
+  /** once a press is held `after` s (default 0.8): once a press, and it stays after letting go */
+  hold?: { expression: string; after?: number }
+  /** a press within this many seconds of the last one letting go goes on its run (default 2) */
+  gap?: number
+}
+/** the gestures' defaults: poke from the 3rd press of a run, many from the 6th, hold after 0.8 s, a run's gap 2 s
+ *  @internal */
+export const REACT_POKE_FROM = 3, REACT_MANY_FROM = 6, REACT_HOLD_AFTER = 0.8, REACT_GAP = 2
+
+/** a touch reaction's expressions as a model has them, its numbers in range
+ *  @internal */
+export interface ReactionIds {
+  tap: string | null
+  poke: { id: string; from: number } | null
+  many: { id: string; from: number } | null
+  hold: { id: string; after: number } | null
+  gap: number
+}
+/** A touch reaction as a model plays it: the tap's expression (its id, or for 'shy' one labelled so; '' none), and
+ *  poke's, many's and hold's where the model has that id (one it does not have is as if not given, so a run falls back
+ *  many, poke, the tap's). A number that is not valid is its default: a press count below 1 (one with a fraction taken up
+ *  to the next whole press), a hold not above 0 s, a gap below 0 s. null: no reaction
+ *  @internal */
+export function reactionIds(expressions: { id: string; label?: string; labels?: Record<string, string> }[] | undefined, r: unknown): ReactionIds | null {
+  if (!r || typeof r !== 'object') return null
+  const R = r as Record<string, unknown>, E = expressions ?? []
+  const field = (v: unknown) => (v && typeof v === 'object' ? (v as Record<string, unknown>) : null)
+  const has = (v: unknown): v is string => typeof v === 'string' && v !== '' && E.some((e) => e.id === v)
+  const count = (v: unknown, d: number) => (typeof v === 'number' && Number.isFinite(v) && v >= 1 ? Math.ceil(v) : d)
+  const p = field(R.poke), m = field(R.many), h = field(R.hold)
+  return {
+    tap: typeof R.expression === 'string' && R.expression !== '' ? reactionExpression(E, R.expression) : null,
+    poke: p && has(p.expression) ? { id: p.expression, from: count(p.from, REACT_POKE_FROM) } : null,
+    many: m && has(m.expression) ? { id: m.expression, from: count(m.from, REACT_MANY_FROM) } : null,
+    hold: h && has(h.expression) ? { id: h.expression, after: typeof h.after === 'number' && Number.isFinite(h.after) && h.after > 0 ? h.after : REACT_HOLD_AFTER } : null,
+    gap: typeof R.gap === 'number' && Number.isFinite(R.gap) && R.gap >= 0 ? R.gap : REACT_GAP,
+  }
+}
+/** The press a cheek took at `time` goes on the run (n + 1) when it comes within `gap` s of the last press letting go,
+ *  and starts one (1) otherwise or when the system took that one; `t` the last press's times, before this one
+ *  @internal */
+export function reactionRun(n: number, t: SoftRig['touchT'], time: number, gap: number): number {
+  return !t.cancel && t.up >= t.down && time - t.up <= gap ? n + 1 : 1
+}
+/** The expression a touch reaction picks for the run's n-th press at `time`: hold's once that press is (or was) held
+ *  `after` s, else many's from its from-th, poke's from its from-th, else the tap's; null: none
+ *  @internal */
+export function reactionPick(ids: ReactionIds, n: number, t: SoftRig['touchT'], held: boolean, time: number): string | null {
+  if (ids.hold && !t.cancel && (held ? time - t.down : t.up - t.down) >= ids.hold.after) return ids.hold.id
+  if (ids.many && n >= ids.many.from) return ids.many.id
+  if (ids.poke && n >= ids.poke.from) return ids.poke.id
+  return ids.tap
+}
+
+/** a face a touch reaction shows: its expression, its weight as shown, and whether it is on its way out
+ *  @internal */
+export type ReactFace = { id: string; shown: number; going: boolean }
+/** The touch reaction's faces this frame, newest last. The one picked (`id` at weight `on`; on 0 or no id: none) is the
+ *  newest and moves as stepReaction moves one: up in REACT_IN s, down in REACT_OUT s. The others keep their weight until
+ *  it is in full, then go in REACT_OUT s, and one on its way out keeps going. An expression draws a whole face, so with
+ *  one of them always in full no frame shows the neutral face between them. With nothing picked, all go. With one face,
+ *  every frame as stepReaction
+ *  @internal */
+export function stepReactions(faces: ReactFace[], id: string | null, on: number, dt: number): ReactFace[] {
+  if (!(dt > 0)) return faces
+  const pick = id !== null && on > 0 ? id : null
+  let list = faces
+  if (pick !== null && list[list.length - 1]?.id !== pick) {
+    const k = list.findIndex((f) => f.id === pick)
+    list = [...list.filter((_, i) => i !== k), { id: pick, shown: k >= 0 ? list[k].shown : 0, going: false }]
+  }
+  const top = pick !== null ? list[list.length - 1] : null
+  const now = top ? (on > top.shown ? Math.min(on, top.shown + dt / REACT_IN) : Math.max(on, top.shown - dt / REACT_OUT)) : 0
+  const full = !top || now >= on
+  const out: ReactFace[] = []
+  for (const f of list) {
+    if (f === top) { out.push({ id: f.id, shown: now, going: false }); continue }
+    const going = f.going || full
+    const shown = going ? Math.max(0, f.shown - dt / REACT_OUT) : f.shown
+    if (shown > 0) out.push({ id: f.id, shown, going })
+  }
+  return out
+}
 
 /** A model's soft parts in motion: each part's spring, stepped with the physics, and the drivers they share
  *  @internal */

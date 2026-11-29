@@ -10,6 +10,7 @@ import {
   CHEEK, CHEEK_REACH, EAR, EAR_EVERY, EVERY_RANGE, MASS, MASS_BAND, MASS_PAIR, MASS_SCALED, PART_FIELDS, PARTS_GAIN_MAX, SoftRig, TWITCH_PUSH,
   DENT_MAX, DENT_R, FOLD_SHARE, HOLD_LOST, MIN_PRESS, REACT_IN, REACT_OUT, cheekField, dentNorm, dragCap, fieldOf, foldCap, lobeAt, meshSlope, maskAt, massField, moveVertices, partsGain,
   partsGains, reactionExpression, readParts, seeded, sharedAt, spineField, stepReaction, vertexData, withinBudget, type Cheek, type Ear, type Mass,
+  REACT_GAP, REACT_HOLD_AFTER, REACT_MANY_FROM, REACT_POKE_FROM, reactionIds, reactionOn, reactionPick, reactionRun, stepReactions, type ReactFace,
   type Part, type ShiftRun,
 } from '../src/runtime/parts'
 
@@ -861,6 +862,139 @@ describe('the touch reaction', () => {
     const other = run(2, () => ({ down: 0.5, up: -Infinity, cancel: false }), (s) => s >= 0.5, (s) => s > 1)
     assert.ok(other[59] === 0.8 && other[Math.round((1 + REACT_OUT) * 60) + 1] === 0)
     assert.ok(run(1, () => ({ down: 0.1, up: -Infinity, cancel: false }), () => true, () => false, null).every((v) => v === 0))
+  })
+})
+
+describe('the touch reaction by gesture', () => {
+  const E = ['smile', 'shy', 'angry', 'sad', 'pout'].map((id) => ({ id }))
+  const all = { expression: 'shy', weight: 0.8, tap: 1.2, poke: { expression: 'angry', from: 3 }, many: { expression: 'sad', from: 6 }, hold: { expression: 'pout', after: 0.8 }, gap: 2 }
+  type Press = { phase: 'down' | 'up' | 'cancel'; t: number }
+  /** the rules as written, on their own: which expression shows at `at` after `presses` (the cheeks' taken presses) */
+  const expected = (r: typeof all, presses: Press[], at: number): string | null => {
+    const pick = (n: number) => (r.many && n >= (r.many.from ?? 6) ? r.many.expression : r.poke && n >= (r.poke.from ?? 3) ? r.poke.expression : r.expression || null)
+    const after = r.hold ? r.hold.after ?? 0.8 : Infinity
+    let n = 0, up = -Infinity, down: number | null = null, shows: string | null = null
+    for (const e of presses) {
+      if (e.t > at) break
+      if (e.phase === 'down') { n = e.t - up <= (r.gap ?? 2) ? n + 1 : 1; down = e.t; shows = pick(n) }
+      else if (e.phase === 'up' && down !== null) { if (e.t - down >= after) shows = r.hold!.expression; up = e.t; down = null }
+      else if (e.phase === 'cancel') { n = 0; up = -Infinity; down = null; shows = null }
+    }
+    if (down !== null) return at - down >= after ? r.hold!.expression : shows
+    return at - up < r.tap ? shows : null
+  }
+  /** the player's side of it, as Puppet keeps it: the run counted at each press a cheek takes, the press's times as
+   *  SoftRig keeps them, and at `at` the expression picked when the reaction is on */
+  const played = (r: typeof all, presses: Press[], at: number): string | null => {
+    const ids = reactionIds(E, r)!
+    let n = 0, t = { down: -Infinity, up: -Infinity, cancel: false }, held = false
+    for (const e of presses) {
+      if (e.t > at) break
+      if (e.phase === 'down') { n = reactionRun(n, t, e.t, ids.gap); t = { down: e.t, up: -Infinity, cancel: false }; held = true }
+      else if (held) { t = { ...t, up: e.t, cancel: e.phase === 'cancel' }; held = false }
+    }
+    const id = reactionPick(ids, n, t, held, at)
+    return id !== null && reactionOn(at, t, held, r, false) > 0 ? id : null
+  }
+
+  it('picks as the rules do: the run, poke from the 3rd press, many from the 6th, hold after 0.8 s; a cancel ends the run', () => {
+    const rnd = seeded(11)
+    let checked = 0
+    for (let run = 0; run < 400; run++) {
+      const presses: Press[] = []
+      let t = rnd() * 0.5
+      for (let k = 0; k < 2 + Math.floor(rnd() * 9); k++) {
+        presses.push({ phase: 'down', t })
+        t += rnd() < 0.3 ? 0.5 + rnd() * 1.2 : 0.05 + rnd() * 0.2
+        presses.push({ phase: rnd() < 0.08 ? 'cancel' : 'up', t })
+        t += rnd() < 0.2 ? 1.5 + rnd() * 2 : 0.1 + rnd() * 0.6
+      }
+      for (const r of [all, { ...all, expression: '' }, { ...all, poke: { expression: 'angry', from: 2 }, gap: 0.5 }, { expression: 'shy', weight: 0.8, tap: 1.2 }] as (typeof all)[]) {
+        for (let at = 0; at < t + 2; at += 1 / 30) { assert.equal(played(r, presses, at), expected(r, presses, at), `${JSON.stringify(presses)} ${at}`); checked++ }
+      }
+    }
+    assert.ok(checked > 100000)
+    // three taps, a hold of 1 s, six pokes
+    const taps = (k: number, every: number) => Array.from({ length: k }, (_, i) => [{ phase: 'down', t: i * every }, { phase: 'up', t: i * every + 0.1 }]).flat() as Press[]
+    assert.deepEqual([0.05, 0.55, 1.05].map((at) => played(all, taps(3, 0.5), at)), ['shy', 'shy', 'angry'])
+    const hold: Press[] = [{ phase: 'down', t: 0 }, { phase: 'up', t: 1 }]
+    assert.deepEqual([0.5, 0.79, 0.81, 1.5, 2.21].map((at) => played(all, hold, at)), ['shy', 'shy', 'pout', 'pout', null])
+    assert.deepEqual([0.05, 0.45, 0.85, 1.25, 1.65, 2.05].map((at) => played(all, taps(6, 0.4), at)), ['shy', 'shy', 'angry', 'angry', 'angry', 'sad'])
+    // past the gap the run starts again
+    assert.equal(played(all, [...taps(3, 0.5), { phase: 'down', t: 3.2 }], 3.25), 'shy')
+  })
+
+  it('reads its fields: numbers not valid at their defaults, an id the model does not have as if not given', () => {
+    assert.deepEqual(reactionIds(E, { expression: 'shy', weight: 0.8, tap: 1.2 }), { tap: 'shy', poke: null, many: null, hold: null, gap: REACT_GAP })
+    for (const bad of [NaN, Infinity, -1, 0, 0.5, '3', null]) {
+      const ids = reactionIds(E, { ...all, poke: { expression: 'angry', from: bad }, many: { expression: 'sad', from: bad }, hold: { expression: 'pout', after: bad }, gap: bad })!
+      assert.deepEqual([ids.poke!.from, ids.many!.from, ids.gap], [REACT_POKE_FROM, REACT_MANY_FROM, typeof bad === 'number' && bad >= 0 && Number.isFinite(bad) ? bad : REACT_GAP], String(bad))
+      assert.equal(ids.hold!.after, typeof bad === 'number' && bad > 0 && Number.isFinite(bad) ? bad : REACT_HOLD_AFTER)
+    }
+    assert.equal(reactionIds(E, { ...all, poke: { expression: 'angry', from: 2.2 } })!.poke!.from, 3)  // up to a whole press
+    assert.equal(reactionIds(E, { ...all, poke: { expression: 'angry' } })!.poke!.from, REACT_POKE_FROM)
+    // ids it does not have: many falls back to poke, poke to the tap's; '' shows nothing by the tap
+    const ids = reactionIds(E, { ...all, expression: '', many: { expression: 'gone' }, hold: { expression: 'gone' }, poke: { expression: 'angry' } })!
+    assert.deepEqual([ids.tap, ids.many, ids.hold, ids.poke?.id], [null, null, null, 'angry'])
+    const t = { down: 0, up: 0.1, cancel: false }
+    assert.deepEqual([1, 2, 3, 7].map((n) => reactionPick(ids, n, t, false, 0.2)), [null, null, 'angry', 'angry'])
+    // the label lookup is the tap's 'shy' alone
+    const labelled = [{ id: 'x_1', label: 'Shy' }, { id: 'angry' }]
+    assert.deepEqual(reactionIds(labelled, { ...all, poke: { expression: 'shy' } })!.tap, 'x_1')
+    assert.equal(reactionIds(labelled, { ...all, poke: { expression: 'shy' } })!.poke, null)
+    assert.equal(reactionIds(E, null), null); assert.equal(reactionIds(E, 'shy'), null)
+    assert.deepEqual(reactionIds(E, { ...all, poke: 'angry', many: [1], hold: { expression: 7 } }), { tap: 'shy', poke: null, many: null, hold: null, gap: 2 })
+  })
+
+  it('one face: every frame as stepReaction', () => {
+    const rnd = seeded(3)
+    for (let run = 0; run < 50; run++) {
+      let one = 0, faces: ReactFace[] = []
+      for (let f = 0; f < 600; f++) {
+        const on = rnd() < 0.02 ? 0 : f % 97 < 60 ? [0.8, 0.5, 1][run % 3] : 0, dt = rnd() < 0.05 ? 0 : 1 / (30 + 90 * rnd())
+        const t = on > 0 ? { down: 0, up: -Infinity, cancel: false } : { down: 0, up: 0, cancel: true }
+        one = stepReaction(one, dt, 1, t, on > 0, { weight: on || 0.8, tap: 0 }, false)
+        faces = stepReactions(faces, 'shy', reactionOn(1, t, on > 0, { weight: on || 0.8, tap: 0 }, false), dt)
+        assert.equal(faces.length ? faces[0].shown : 0, one, `${run} ${f}`)
+        assert.ok(faces.length <= 1)
+      }
+    }
+  })
+
+  it('a new face comes in full before the last one goes: no frame without one at the weight, then the old one goes', () => {
+    const dt = 1 / 60, w = 0.8
+    let faces: ReactFace[] = []
+    for (let f = 0; f < 30; f++) faces = stepReactions(faces, 'shy', w, dt)
+    assert.deepEqual(faces, [{ id: 'shy', shown: w, going: false }])
+    const seen: ReactFace[][] = []
+    for (let f = 0; f < 40; f++) { faces = stepReactions(faces, 'angry', w, dt); seen.push(faces) }
+    for (const fs of seen) assert.equal(Math.max(...fs.map((x) => x.shown)), w)  // one in full every frame
+    const inFull = seen.findIndex((fs) => fs.at(-1)!.shown === w)
+    assert.equal(inFull, Math.ceil(REACT_IN * 60 * w) - 1)
+    for (const fs of seen.slice(0, inFull)) assert.equal(fs.find((x) => x.id === 'shy')!.shown, w)  // the old one waits
+    assert.deepEqual(seen.at(-1), [{ id: 'angry', shown: w, going: false }])  // then goes
+    // back to one on its way out: it comes up from where it is and the other waits for it; back to one still in full:
+    // the other goes at once
+    let back: ReactFace[] = [{ id: 'shy', shown: 0.5, going: true }, { id: 'angry', shown: w, going: false }]
+    back = stepReactions(back, 'shy', w, dt)
+    assert.deepEqual(back, [{ id: 'angry', shown: w, going: false }, { id: 'shy', shown: 0.5 + dt / REACT_IN, going: false }])
+    faces = [{ id: 'shy', shown: w, going: false }]
+    for (let f = 0; f < 5; f++) faces = stepReactions(faces, 'angry', w, dt)
+    faces = stepReactions(faces, 'shy', w, dt)
+    assert.deepEqual(faces.map((x) => [x.id, x.going]), [['angry', true], ['shy', false]])
+    assert.equal(faces[1].shown, w)
+    // a third while one is going: that one keeps going
+    let three: ReactFace[] = [{ id: 'shy', shown: 0.5, going: true }, { id: 'angry', shown: w, going: false }]
+    three = stepReactions(three, 'sad', w, dt)
+    assert.ok(three[0].id === 'shy' && three[0].shown < 0.5 && three[1].shown === w && three[2].id === 'sad')
+    // nothing picked: all go, in REACT_OUT s from the weight
+    let off: ReactFace[] = [{ id: 'shy', shown: w, going: false }, { id: 'angry', shown: 0.3, going: false }]
+    for (let f = 0; f < Math.ceil(REACT_OUT * w * 60) + 1; f++) off = stepReactions(off, null, 0, dt)
+    assert.deepEqual(off, [])
+    // the same id picked again: nothing changes; no time: nothing changes
+    const still = [{ id: 'shy', shown: w, going: false }]
+    assert.deepEqual(stepReactions(still, 'shy', w, dt), still)
+    assert.equal(stepReactions(still, 'angry', w, 0), still)
   })
 })
 

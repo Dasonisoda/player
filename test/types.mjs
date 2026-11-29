@@ -16,7 +16,7 @@ fs.rmSync(dir, { recursive: true, force: true })
 fs.mkdirSync(path.join(dir, 'node_modules', path.dirname(name)), { recursive: true })
 fs.symlinkSync(root, path.join(dir, 'node_modules', name), 'dir')
 fs.writeFileSync(path.join(dir, 'use.ts'), `
-import { LivLivError, Player, VERSION, modelFiles, packageModelJson, type ActionId, type Driver, type Fit, type Frame, type Host, type LivLivErrorCode, type LoadOptions, type LoadProgress, type ModelInfo, type PlaybackPose, type Tuning, type View } from '${name}'
+import { LivLivError, Player, VERSION, modelFiles, packageModelJson, type TouchReaction, type ActionId, type Driver, type Fit, type Frame, type Host, type LivLivErrorCode, type LoadOptions, type LoadProgress, type ModelInfo, type PlaybackPose, type Tuning, type View } from '${name}'
 import { preloadFaceModel, startFaceTracking, TrackingFilter, parameterRule, readTrackingProfile, TRACKING_PARAMETERS, type TrackingParameter, type TrackingProfile, type ParameterRule, type FaceTracking } from '${name}/tracking'
 import { createSpeech, startLipSync, type ClipHooks, type LipSync } from '${name}/voice'
 import { BODY_LIMIT, BodyPlayer, LivLivError as FromBody, type Body } from '${name}/body'
@@ -112,9 +112,16 @@ const taken: boolean = player.touch('down', 10, 20)
 if (player.touching) player.touch('cancel', 0, 0)
 player.touchReaction = { expression: 'shy', weight: 0.8, tap: 1.2 }
 player.touchReaction = null
+const gestures: TouchReaction = { expression: '', weight: 0.8, tap: 1.2, poke: { expression: 'angry' }, many: { expression: 'sad', from: 6 }, hold: { expression: 'smile', after: 0.8 }, gap: 2 }
+player.touchReaction = gestures
+const shown: { expression: string; weight: number } | null = player.touchReactionShown
+// @ts-expect-error what shows is read, not set
+player.touchReactionShown = null
+// @ts-expect-error a gesture names its expression
+player.touchReaction = { expression: 'shy', weight: 0.8, tap: 1.2, poke: { from: 3 } }
 // @ts-expect-error a pointer goes down, moves, goes up or is cancelled
 player.touch('press', 1, 2)
-void [parts, taken]
+void [parts, taken, shown]
 // @ts-expect-error a copy to read: change them with setTuning
 player.tuning.turn = 2
 // @ts-expect-error only the feel settings
