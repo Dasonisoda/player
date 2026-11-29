@@ -4,8 +4,10 @@ A LivLiv model is a 2D character cut into layers, with the anchors and rig setti
 turns, blinks, gaze, brows, lip sync, breathing, hair that swings, and expressions. This document describes the package
 that [livliv.ai](https://livliv.ai) exports and that LivLiv Player (`@livliv-dev/player`) and LivLiv Stage read.
 
-- JSON Schema: [`schema/livliv-model-v4.json`](schema/livliv-model-v4.json) (`model.json`) and
-  [`schema/livliv-keyforms-v1.json`](schema/livliv-keyforms-v1.json) (`keyforms.json`)
+- JSON Schema: [`schema/livliv-model-v4.json`](schema/livliv-model-v4.json) (`model.json`, the newest 4.x) and
+  [`schema/livliv-keyforms-v1.json`](schema/livliv-keyforms-v1.json) (`keyforms.json`). Each 4.x from 4.2 on also has
+  a copy of its own that stays as it is: [`livliv-model-v4.2.json`](schema/livliv-model-v4.2.json),
+  [`livliv-model-v4.3.json`](schema/livliv-model-v4.3.json).
 - The format before this one: [FORMAT-v3.md](FORMAT-v3.md). Players read it forever.
 - Status: 4.3.
 
@@ -269,13 +271,14 @@ What readers do:
 - `version` is the major version. It goes up only when a field's meaning changes, a field is removed or the structure
   changes; a reader MAY refuse a major version it does not know.
 - An optional field, an optional file, a new `role` that an older reader may draw as a plain layer, or a new standard
-  expression id: no version change. The schema is updated (one schema per major version, always its newest 4.x) and
-  the change is listed below.
+  expression id: no version change. The schema is updated (one schema per major version, always its newest 4.x, with
+  a copy of each 4.x under its own name, `livliv-model-v4.3.json`) and the change is listed below.
 - Something an older reader would draw wrong without noticing: a feature name goes into `requires`
   (`^[a-z][a-z0-9_.-]{0,47}$`, registered in this document). A reader that has it plays the model; one that does not
   refuses it and says which feature it lacks. The version stays. Writers list a feature only when the model uses it.
 - Third parties put their own data in `x-*` fields, never in `requires`.
-- Validating a newer file against an older schema may report fields it does not know: that is not an error.
+- A reader ignores the fields it does not know. Validating a newer file against an older schema may report them: that
+  is not an error. To validate, use the newest schema, or the copy for the 4.x the file was written for.
 
 Changes:
 

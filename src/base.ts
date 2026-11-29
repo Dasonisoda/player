@@ -188,6 +188,17 @@ const finite = (v: unknown, fallback: number) => (typeof v === 'number' && Numbe
 /** every feel setting at its default: what a character that says nothing plays with
  *  @internal */
 export const defaultFeel = (): Tuning => ({ turn: 1, nod: 1, hair: 1, blink: 1, expr: 1, mouth: 1, breath: 1, gaze: 1 })
+/** What a renderer tells the frame loop each frame: whether a pointer holds a soft part of its character (the idle's
+ *  small moves pause meanwhile), and whether the page shows the smile as an expression of its own (a touch reaction
+ *  does not show over it). Kept off the class, in a map of this module's own, so that no name of it can meet a name a
+ *  subclass of Player or BodyPlayer has; a player without one is as before
+ *  @internal */
+export interface FrameHooks { holding(): boolean; chosen(smile: boolean): void }
+const hooks = new WeakMap<object, FrameHooks>()
+/** a renderer's frame hooks (Player sets its own)
+ *  @internal */
+export function setFrameHooks(player: object, h: FrameHooks) { hooks.set(player, h) }
+
 /** every feel setting's name (Tuning's keys) */
 const FEEL_KEYS: readonly string[] = ['turn', 'nod', 'hair', 'hairFront', 'hairBack', 'hairSway', 'hairRest', 'blink', 'expr', 'mouth', 'breath', 'gaze', 'fringe', 'parts', 'partsEar', 'partsCheek', 'partsMass']
 const FITS: readonly Fit[] = ['frame', 'whole', 'knee']
@@ -231,11 +242,6 @@ export abstract class PlayerBase<Info extends { expressions: { id: string }[] }>
   /** the character's own feel settings, as it was loaded with them: what a setting set back to undefined returns to
    *  @internal */
   protected abstract get ownFeel(): Partial<Tuning>
-  /** whether a pointer holds a soft part of the character (the idle motion keeps still meanwhile) */
-  protected get holding(): boolean { return false }
-  /** each frame: whether the page shows the smile as an expression of its own (setExpression), over which a renderer's
-   *  touch reaction does not show */
-  protected chosen(_smile: boolean): void {}
   /** how long the idle motion holds each blink shut (s): a Player's follows its puppet's blink hand-over; 0: as before
    *  @internal */
   protected get blinkHold() { return 0 }
@@ -349,11 +355,17 @@ export abstract class PlayerBase<Info extends { expressions: { id: string }[] }>
    *  a factor from 0 to 10, as in a model file (above 10 counts as 10); `undefined` or `null` puts one back to the
    *  character's own. The next
    *  frame shows them (on a paused player, call resize()). A name that is no setting, or a value that is no number from 0
-   *  up, throws a TypeError and changes nothing. A load starts again from the new character's own settings. On a
-   *  BodyPlayer, blink, expr and mouth count (the rest are kept, for tuning to read back) */
+   *  up, throws a TypeError and changes nothing, except a name `tuning` holds handed back with the value it has there
+   *  (`setTuning({ ...player.tuning, mouth: 1.2 })` with a model that brings settings of its own): that one is left as it
+   *  is. A load starts again from the new character's own settings. On a BodyPlayer, blink, expr and mouth count (the
+   *  rest are kept, for tuning to read back) */
   setTuning(changes: Partial<Record<keyof Tuning, number | null | undefined>>): void {
     if (!changes || typeof changes !== 'object') throw new TypeError('LivLiv: setTuning takes an object of feel settings')
-    const entries = Object.entries(changes)
+    const held = this.feel as unknown as Record<string, unknown>
+    const fits = (v: unknown) => v == null || (typeof v === 'number' && Number.isFinite(v) && v >= 0)
+    // a name tuning holds handed back as it is there, one this player does not take (a model's own setting it does not
+    // play, or a value of the model's that is no number): left as it is
+    const entries = Object.entries(changes).filter(([k, v]) => !(Object.hasOwn(held, k) && Object.is(held[k], v) && (!FEEL_KEYS.includes(k) || !fits(v))))
     for (const [k, v] of entries) {
       if (!FEEL_KEYS.includes(k)) throw new TypeError(`LivLiv: setTuning: "${k}" is not a feel setting (${FEEL_KEYS.join(', ')})`)
       if (v != null && !(typeof v === 'number' && Number.isFinite(v) && v >= 0)) throw new TypeError(`LivLiv: setTuning: ${k} must be a number from 0 up, not ${String(v)}`)
@@ -603,7 +615,7 @@ export abstract class PlayerBase<Info extends { expressions: { id: string }[] }>
     }
     else if (!this.idle) this.idleGap = true
     if (this.idle) {
-      this.idler.apply(P, t, dt, { busy: A.busy || this.was.mouth > 0.05, tracked: this.was.tracked, hold: this.holding,
+      this.idler.apply(P, t, dt, { busy: A.busy || this.was.mouth > 0.05, tracked: this.was.tracked, hold: hooks.get(this)?.holding() ?? false,
         faceFree: !this.smile && !Object.values(E).some((v) => v > 0.02) })
     }
     Object.assign(f, { dt, time: t, tracked: false, talk: 0, grounded: this.grounded })
@@ -615,7 +627,7 @@ export abstract class PlayerBase<Info extends { expressions: { id: string }[] }>
     const body = Number.isFinite(this.bodyMotion) ? clamp(this.bodyMotion, 0, 1) : 1
     P.bodyX *= body; P.bodyZ *= body
     if (this.smile) P.smile = Math.max(P.smile, this.smile)
-    this.chosen(this.smile > 0.02)
+    hooks.get(this)?.chosen(this.smile > 0.02)
     if (A.awayW) for (const [k, v] of Object.entries(A.awayPose(t)) as [keyof Params, number][]) P[k] += (v - P[k]) * A.awayW
     inRange(P)
     Object.assign(P, this.parameterFilter.apply(P, dt))

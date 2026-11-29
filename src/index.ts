@@ -6,7 +6,7 @@ import type { AnchorName, AttachmentAnchor } from './anchors'
 export type { AnchorName, AttachmentAnchor } from './anchors'
 import { langOf, pickLabel, readModel, type Labels, type ModelMeta } from './runtime/format'
 import { BLINK_HOLD, FORMAT, FORMAT_VERSION, LEGACY_FORMAT, PARAM_RANGES, Puppet, defaultParams, loadBlob, ownTuning, type KeyformFile, type ModelDef, type Params, type Tuning } from './runtime/puppet'
-import { LivLivError, PlayerBase, aborted, contextGone, readBody, type LivLivErrorCode, type LoadJob, type LoadOptions, type PlayerOptions } from './base'
+import { LivLivError, PlayerBase, aborted, contextGone, readBody, setFrameHooks, type LivLivErrorCode, type LoadJob, type LoadOptions, type PlayerOptions } from './base'
 import { packageModelJson } from './files'
 import { Mark } from './mark'
 import { claimCanvas } from './release'
@@ -89,6 +89,7 @@ export class Player extends PlayerBase<ModelInfo> {
     this.partsSeed = options.partsSeed ?? null
     this.puppet.prewarm = true  // the first blink, glance or expression after a load doesn't wait on its pictures
     this.mark = new Mark(this.puppet.gl)
+    setFrameHooks(this, { holding: () => this.puppet.touching, chosen: (smile) => { this.puppet.smileChosen = smile } })
   }
 
   /** see PlayerOptions.partsSeed: a change takes effect at the next load */
@@ -126,10 +127,6 @@ export class Player extends PlayerBase<ModelInfo> {
   protected retuned(keys: string[]) { if (keys.some((k) => k === 'turn' || k === 'nod' || k === 'fringe' || k === 'hairRest')) this.retunePending = true }
   /** @internal */
   protected seen() { return this.puppet }
-  /** @internal */
-  protected get holding() { return this.puppet.touching }
-  /** @internal */
-  protected chosen(smile: boolean) { this.puppet.smileChosen = smile }
 
   /** A point on the canvas (CSS px from its top left) in the model's own px, as the last frame drew it */
   canvasToModel(x: number, y: number): [number, number] { return this.puppet.canvasToModel(x, y) }
@@ -142,8 +139,8 @@ export class Player extends PlayerBase<ModelInfo> {
    *  and letting go springs back, at a point in the model's px (canvasToModel), as poke takes it. 'down' returns whether
    *  a cheek took the pointer: keep the gesture from your other uses of it then; not taken, it is yours (a poke, say).
    *  'move', 'up' and 'cancel' (the system took the pointer: a second finger, the page hidden) return whether one was
-   *  held. While one is held the idle motion keeps still, the character looks where the press went down, and the touch
-   *  reaction shows (touchReaction). Players up to 0.6.1 have no touch: ask `typeof player.touch === 'function'` */
+   *  held. While one is held the idle motion's small moves pause, the character looks where the press went down, and the
+   *  touch reaction shows (touchReaction). Players up to 0.6.1 have no touch: ask `typeof player.touch === 'function'` */
   touch(phase: 'down' | 'move' | 'up' | 'cancel', x: number, y: number): boolean { return this.puppet.touch(phase, x, y) }
   /** whether a pointer holds a soft part of the character (touch) */
   get touching(): boolean { return this.puppet.touching }

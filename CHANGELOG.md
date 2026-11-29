@@ -21,40 +21,67 @@ presses and pulls, and soft masses that sway with the body. A page written for 0
     groups left where they are (`avoid`); a part that `needs` a field a player does not know is skipped by it.
 - **The pointer on a cheek**: `player.touch('down' | 'move' | 'up' | 'cancel', x, y)` in the model's px
   (`canvasToModel`), as `poke` takes them. `'down'` says whether a cheek took the pointer: keep the gesture from your
-  other uses of it then; not taken, it is yours. `player.touching` says whether one is held. While held the idle motion
-  keeps still and the character keeps looking where the press went down.
+  other uses of it then; not taken, it is yours. `player.touching` says whether one is held. While held the idle
+  motion's small moves pause (blinks, glances and the breath go on) and the character keeps looking where the press went
+  down.
 - **The touch reaction** (`player.touchReaction`): while a cheek is held, and 1.2 s after, the model's `shy` expression
   shows at 0.8 (a model built before the standard ids: its own expression labelled as the standard shy one). Another
   expression, another weight or time, or `null` for none; it does not show while the page shows another expression.
   By gesture (`TouchReaction`, all optional): `poke` from the 3rd quick press of a run, `many` from the 6th, `hold` once
   a press is held 0.8 s, `gap` the seconds that keep a run going (2). A new expression comes in full before the last one
   goes, so no frame shows the neutral face between them; `player.touchReactionShown` says which one shows. A page that
-  sets none of these sees every frame as before.
+  sets none of these sees every frame as before, as long as it does not change the expression while one shows: that
+  now gives way to the new one without the neutral face, where it used to start again from nothing.
 - **Feel settings** `parts` (all of them) and `partsEar`, `partsCheek`, `partsMass` (each kind on top of it), through
-  `setTuning`: 0 turns them off and the picture is as without them; a kind moves at most twice as far as the model's.
+  `setTuning`: 0 turns them off and the picture is as without them; each setting counts up to 2, and a kind moves at
+  most twice as far as the model's.
   `player.model.parts` lists the parts a model has, so a page offers the settings only where they do something.
 - **`partsSeed`** (an option, and `player.partsSeed` for the next load): the ears twitch at the same moments on every
   run, for tests and recordings.
 - **Format 4.3**: `rig.parts` and `tuning.parts`, `parts_ear`, `parts_cheek`, `parts_mass` in the schema (in a v3 file,
   `partsEar`, `partsCheek`, `partsMass`). Readers up to 0.6.1 ignore them and draw the same picture, the parts still.
-- `@livliv-dev/player/runtime`: `readParts`, `partsGain` and `PART_KINDS` with their types; on `Puppet`,
-  `parts`, `partsSeed`, `touch()`, `touching`, `touchAt`, `touchReaction` and `touchReactionShown`; `LivelyIdle.hold`, which a page driving
-  the runtime itself sets from `puppet.touching` each frame.
+- `@livliv-dev/player/runtime`: `readParts`, `partsGain` and `PART_KINDS` with their types; on `Puppet`, `parts`,
+  `partsSeed`, `touch()`, `touching`, `touchAt`, `touchReaction` and `touchReactionShown`; `LivelyIdle.hold`, which a
+  page driving the runtime itself sets from `puppet.touching` each frame.
 - Limits for `rig.parts` as untrusted input: 32 entries, 8 ears, 4 cheeks, 2 masses, 16 points a spine or a pin's line,
-  4 cuts and 8 pins a part, masks of 16 384 points and 65 536 bytes in all (checked before they are decoded); the
+  4 cuts and 8 pins a part, masks of 16 384 points each (checked before one is decoded) and 65 536 bytes in all; the
   fields are weighed once at load at no more than 262 144 lattice points, measuring a point against a segment no more
   than 4 194 304 times (`LIMITS`).
 - `example/pinch.html`: cheeks to tap and pull on two featured characters, Nana and Kujira. Kujira's model
   (`characters/p01`) gains her two cheeks and nine expressions (puffed cheeks, speechless, surprised, wink, laughing,
   wronged, smug, sleepy, smitten: adaptations under her CC BY-NC-SA 4.0); what it had is as it was.
 
+### Changed
+
+- `setTuning` leaves alone a name that `player.tuning` holds and is handed back with the value it has there, when this
+  player does not take it (a model's own setting it does not play, or a model's value that is not a number from 0 up),
+  so `setTuning(player.tuning)` and `setTuning({ ...player.tuning, mouth: 1.2 })` work whatever the model brings. A name
+  that is no setting, or a value of the page's own that is not a number from 0 up, throws as before.
+- The schema has a copy for each 4.x from 4.2 on (`schema/livliv-model-v4.2.json`, `schema/livliv-model-v4.3.json`)
+  beside `schema/livliv-model-v4.json`, which is the newest. FORMAT.md says which to validate with: a reader ignores the
+  fields it does not know.
+
+### Upgrading
+
+- A model with `rig.parts` moves them by default: ears swing and twitch, masses sway (cheeks move only under a pointer).
+  To keep such a model as still as 0.6 drew it: `setTuning({ parts: 0 })`. For recordings that come out the same on
+  every run: `partsSeed`.
+- `Tuning` has four new optional keys (`parts`, `partsEar`, `partsCheek`, `partsMass`) and `LIMITS` new fields:
+  TypeScript that maps every key of them (`Record<keyof Tuning, …>`) needs the new ones.
+- `player.model.parts` is new: `[]` for a model without soft parts.
+- A model's own strength (`tuning.parts`, `parts_ear`, …) that is no number from 0 up is left out; 0.6 passed it on as
+  it was.
+- Kujira (`characters/p01`) has nine more expressions (13 in all) and her two cheeks: about 380 KB more to load where a
+  page loads her from the repository or its pages. What she had is as it was.
+
 ### Notes
 
-- A recording (`PlaybackPose`) does not carry the pointer: a cheek pressed while recording is not in it. Turn touch off
-  while you record. The ears' twitches and the masses' sway are physics: `partsSeed` makes them the same on every run.
+- A recording (`PlaybackPose`) carries neither the pointer nor the touch reaction's expression: a cheek pressed while
+  recording is not in it. Turn touch off while you record. The ears' twitches and the masses' sway are physics:
+  `partsSeed` makes them the same on every run.
 - A 0.6 player puts the new feel settings a 4.3 model carries (`parts`, `parts_ear`, …) into `player.tuning` as they
   are, though it does not use them; a page that hands `player.tuning` back to `setTuning` there throws. The picture is
-  not affected. From this release a model's own strength that is no number from 0 up is left out.
+  not affected.
 
 ## 0.6.1
 

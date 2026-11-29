@@ -5,7 +5,7 @@ import assert from 'node:assert/strict'
 import { readFileSync } from 'node:fs'
 import { describe, it } from 'node:test'
 import { GROUPS, LIMITS } from '../src/runtime/format'
-import { ownTuning } from '../src/runtime/puppet'
+import { Puppet, ownTuning } from '../src/runtime/puppet'
 import {
   CHEEK, CHEEK_REACH, EAR, EAR_EVERY, EVERY_RANGE, MASS, MASS_BAND, MASS_PAIR, MASS_SCALED, PART_FIELDS, PARTS_GAIN_MAX, SoftRig, TWITCH_PUSH,
   DENT_MAX, DENT_R, FOLD_SHARE, HOLD_LOST, MIN_PRESS, REACT_IN, REACT_OUT, cheekField, dentNorm, dragCap, fieldOf, foldCap, lobeAt, meshSlope, maskAt, massField, moveVertices, partsGain,
@@ -995,6 +995,34 @@ describe('the touch reaction by gesture', () => {
     const still = [{ id: 'shy', shown: w, going: false }]
     assert.deepEqual(stepReactions(still, 'shy', w, dt), still)
     assert.equal(stepReactions(still, 'angry', w, 0), still)
+  })
+})
+
+describe('a model without soft parts', () => {
+  /** a Puppet's motion fields, no GPU: enough for carryMotion and stepReaction */
+  const bare = (o: Record<string, unknown> = {}) => Object.assign(Object.create(Puppet.prototype), {
+    chains: {}, chainRuns: [], lastHead: {}, drive: {}, body: {}, fbm: {}, sway: {}, crouch: 0, dip: 0, expr: {}, smileShown: 0,
+    soft: null, reactFaces: [], pressN: 0, pv: {}, ...o })
+  const shy = () => [{ id: 'shy', shown: 0.8, going: false }]
+
+  it('runs none of the touch reaction: it reads nothing of it, and shows none', () => {
+    const p = bare({ reactFaces: shy() })
+    Object.defineProperty(p, 'touchReaction', { get() { throw new Error('read') } })
+    p.stepReaction(1 / 60)
+    assert.deepEqual(p.reactFaces, [])
+  })
+
+  it('a load that goes on from the last (continueMotion) carries the reaction onto cheeks only', () => {
+    const was = bare({ reactFaces: shy(), pressN: 3 })
+    const none = bare()
+    none.carryMotion(was)
+    assert.deepEqual([none.reactFaces, none.pressN], [[], 0])
+    const ears = bare({ soft: { shifts: [], turns: [{}] } })
+    ears.carryMotion(was)
+    assert.deepEqual(ears.reactFaces, [])
+    const cheeks = bare({ soft: { shifts: [{ kind: 'cheek' }] } })
+    cheeks.carryMotion(was)
+    assert.deepEqual([cheeks.reactFaces, cheeks.pressN], [shy(), 3])
   })
 })
 

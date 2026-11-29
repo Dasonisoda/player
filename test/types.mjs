@@ -117,6 +117,9 @@ player.touchReaction = gestures
 const shown: { expression: string; weight: number } | null = player.touchReactionShown
 // @ts-expect-error what shows is read, not set
 player.touchReactionShown = null
+// a subclass names its members as it likes: the player's frame hooks are not on the class
+class Mine extends Player { private chosen = 0; protected holding = 'mine'; mine() { return [this.chosen, this.holding] } }
+void Mine
 // @ts-expect-error a gesture names its expression
 player.touchReaction = { expression: 'shy', weight: 0.8, tap: 1.2, poke: { from: 3 } }
 // @ts-expect-error a pointer goes down, moves, goes up or is cancelled

@@ -267,13 +267,16 @@ canvas.addEventListener('pointerup', (e) => { if (player.touching) player.touch(
 canvas.addEventListener('pointercancel', () => { if (player.touching) player.touch('cancel', 0, 0) })
 ```
 
-While a cheek is held the idle motion keeps still, the character keeps looking where the press went down, and the
+While a cheek is held the idle motion's small moves pause (blinks, glances and the breath go on), the character keeps
+looking where the press went down, and the
 touch reaction shows: by default the model's `shy` expression (or its own expression labelled as the standard shy one)
-at 0.8, from the press until 1.2 s after the pointer lets go (at once on a cancel). Set `player.touchReaction` to
+at 0.8, from the press until 1.2 s after the pointer lets go (on a cancel it starts to go at once). Set
+`player.touchReaction` to
 `{ expression, weight, tap }` for another (`smile` too), or to null for none; it does not show while you show another
 expression (`setExpression`, the smile included). A hold that hears nothing from the page for 10 s (no move) lets go,
 as a lost `pointerup` would have.
-A recording (`PlaybackPose`) does not carry the pointer: turn touch off while you record.
+A recording (`PlaybackPose`) carries neither the pointer nor the touch reaction's expression: turn touch off while you
+record.
 
 The reaction can change with the gesture (`TouchReaction`). Presses that each come within `gap` seconds (2) of the last
 one letting go are a run; from the run's `poke.from`-th press (3) `poke`'s expression shows, from its `many.from`-th (6)
@@ -609,7 +612,7 @@ in `Puppet`, and neither is the first frame's warm-up: `puppet.prewarm` is off b
 changelog for 0.6.0). The feel settings are `puppet.tuning`, read each frame; after changing `turn`, `nod`, `fringe` or
 `hairRest` on a model with keyforms, call `puppet.retune()`. The soft parts are the renderer's: `readParts` reads
 `rig.parts` as it does, `puppet.parts` lists those it plays, `puppet.tuning.parts` (and `partsEar`, `partsCheek`,
-`partsMass` on top of it, each kind at most 2) scales them, `puppet.partsSeed` seeds the twitches, and `puppet.touch()` takes a
+`partsMass` on top of it, each setting counted up to 2 and each kind at most 2) scales them, `puppet.partsSeed` seeds the twitches, and `puppet.touch()` takes a
 pointer on a cheek (`touching`, `touchAt`, `touchReaction`). Its idle motion is yours to tell: set `LivelyIdle.hold`
 from `puppet.touching` each frame, as Player does. So is the blink
 hand-over (`puppet.blinkHandover`, on); the hold that goes with it is the idle motion's: `LivelyIdle` and `IdleDriver` have

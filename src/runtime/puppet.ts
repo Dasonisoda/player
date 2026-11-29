@@ -875,7 +875,9 @@ export class Puppet {
     Object.assign(this, { lastHead: { ...b.lastHead }, drive: { ...b.drive }, body: { ...b.body }, bust: { ...b.bust }, fbm: { ...b.fbm }, sway: { ...b.sway },
       crouch: b.crouch, dip: b.dip, expr: { ...b.expr }, smileShown: b.smileShown })
     if (this.soft && b.soft) this.soft.carry(b.soft, this.time)
-    this.reactFaces = b.reactFaces.map((f) => ({ ...f })); this.pressN = b.pressN
+    // the touch reaction goes on only onto a model with cheeks (another shows none: what it showed goes at once)
+    const cheeks = !!this.soft?.shifts.some((R) => R.kind === 'cheek')
+    this.reactFaces = cheeks ? b.reactFaces.map((f) => ({ ...f })) : []; this.pressN = cheeks ? b.pressN : 0
     this.pv.roll = NaN
   }
 
@@ -1849,18 +1851,18 @@ export class Puppet {
     for (const k of ['angleX', 'angleY', 'angleZ'] as const) P[k] = Math.max(PARAM_RANGES[k][0], Math.min(PARAM_RANGES[k][1], P[k]))
     const steps = Math.max(1, Math.ceil(dt / (1 / 120))) // sub-step physics for stability
     this.fbParts = false
-    // the soft parts: off (tuning.parts 0, or a kind's 0), at rest and not stepped
-    const gains = partsGains(this.tuning), soft = this.soft && partsOn(gains) ? this.soft : null
-    if (this.soft && dt > 0) this.soft.frame(this.time, gains.ear)
-    if (this.soft && !soft) this.soft.reset()
+    // the soft parts: off (tuning.parts 0, or a kind's 0), at rest and not stepped; a model without any: none of it
+    const S = this.soft, gains = S ? partsGains(this.tuning) : null, soft = S && partsOn(gains!) ? S : null
+    if (S && dt > 0) S.frame(this.time, gains!.ear)
+    if (S && !soft) S.reset()
     for (let i = 0; i < steps; i++) {
       const t = this.time - dt + (i + 1) * (dt / steps)
       this.stepBody(dt / steps); this.stepPhysics(dt / steps); this.stepChains(dt / steps)
-      if (soft?.turns.length) this.stepSoft(dt / steps, t, gains.ear)
+      if (soft?.turns.length) this.stepSoft(dt / steps, t, gains!.ear)
       if (this.fb) this.stepFb(dt / steps)
-      if (soft?.shifts.length) this.stepShift(dt / steps, t, gains.cheek, gains.mass)
+      if (soft?.shifts.length) this.stepShift(dt / steps, t, gains!.cheek, gains!.mass)
     }
-    this.stepReaction(dt)
+    if (S || this.reactFaces.length) this.stepReaction(dt)
     if (mesh) this.deform()
   }
 
@@ -1938,8 +1940,12 @@ export class Puppet {
     const fringeB = fringeScale(this.bangsDepth, this.tuning.fringe)
     const holdK = hairRestOf(this.tuning)  // long hair resting on the body
     // soft parts: not while the keyforms are measured (the rig alone), nor when they are off or every one is at rest
-    const softOn = !!this.soft && !this.kfOff && partsOn(partsGains(this.tuning)) && !this.soft.still, softC = Math.cos(roll), softS = Math.sin(roll)
-    if (!this.kfOff) this.softRoll = [softC, softS]
+    const softOn = !!this.soft && !this.kfOff && partsOn(partsGains(this.tuning)) && !this.soft.still
+    let softC = 1, softS = 0
+    if (this.soft) {  // (a model without soft parts: none of it)
+      softC = Math.cos(roll); softS = Math.sin(roll)
+      if (!this.kfOff) this.softRoll = [softC, softS]
+    }
     for (const L of this.layers) {
       this.fbParts = !!this.fb && L.def.group === 'body'
       // a layer not drawn this frame (an expression that is off, closed lashes on an open eye) is not moved either;
@@ -2093,6 +2099,7 @@ export class Puppet {
   /** the touch reaction, a frame: the expression the run of presses picks (reactionPick), and the faces eased toward it
    *  (stepReactions): a new one comes in full over the last before that one goes */
   private stepReaction(dt: number) {
+    if (!this.soft) { this.reactFaces = []; return }  // (a model without soft parts: no reaction, and none of this)
     const S = this.soft, ids = this.touchIds()
     // the cheeks off, or a reaction with nothing this model shows: none at once (a frame as without them)
     if (!S || !(partsGains(this.tuning).cheek > 0) || (ids && !ids.tap && !ids.poke && !ids.many && !ids.hold)) { this.reactFaces = []; return }

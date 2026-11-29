@@ -146,6 +146,36 @@ describe('feel settings the player reads', () => {
     p.dispose()
   })
 
+  it('setTuning: a name tuning holds, handed back as it is there, is left alone; with a value of its own it throws', async (t) => {
+    page(t)
+    const p = new BodyPlayer(canvas(), body(), { autoplay: false })
+    await p.load(new Map([['m', new Blob(['x'])]]))
+    // a model's own setting this player does not play, as tuning shows it
+    const own = (p as unknown as { own: Record<string, unknown> }).own
+    own['x-mine'] = 'kept'; own.parts_ear = 1.5; own.fringe = 'a writer\'s slip'
+    p.setTuning(p.tuning as never)
+    p.setTuning({ ...p.tuning, mouth: 1.2 } as never)
+    assert.equal(p.tuning.mouth, 1.2)
+    assert.deepEqual([(p.tuning as Record<string, unknown>)['x-mine'], (p.tuning as Record<string, unknown>).parts_ear], ['kept', 1.5])
+    const was = { ...p.tuning }
+    for (const bad of [{ 'x-mine': 'other' }, { parts_ear: 2 }, { mouth: 1, nope: 1 }, { fringe: 'another slip' }]) {
+      assert.throws(() => p.setTuning(bad as never), TypeError, JSON.stringify(bad))
+      assert.deepEqual({ ...p.tuning }, was, `${JSON.stringify(bad)} changed nothing`)
+    }
+    p.dispose()
+  })
+
+  it('a subclass may have members of any name: none of the player\'s own frame hooks are on the class', async (t) => {
+    const { frame } = page(t)
+    class Mine extends BodyPlayer { chosen = 0; holding = 'mine' }
+    const p = new Mine(canvas(), body(), { autoplay: false, followPointer: false })
+    await p.load(new Map([['m', new Blob(['x'])]]))
+    p.play()
+    for (let i = 0; i < 30; i++) frame()
+    assert.deepEqual([p.chosen, p.holding], [0, 'mine'])
+    p.dispose()
+  })
+
   it('setTuning: undefined or null puts a setting back, and a wrong call changes nothing', async (t) => {
     page(t)
     const p = new BodyPlayer(canvas(), body(), { autoplay: false })
