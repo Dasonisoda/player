@@ -5,148 +5,177 @@
   </picture>
 </p>
 
+<p align="center"><b>让二次元角色在你的网页上呼吸、眨眼、开口说话。</b><br>
+一个小巧的 WebGL2 播放器。几行代码，先送你 23 个角色。</p>
+
 <p align="center">
-  超轻量的 2.5D 网页角色播放器，支持口型同步和摄像头面捕，几行代码就能接入网页、直播画面和应用。<br>
-  自带 23 个风格各异的精选角色，即开即用。
+  <a href="https://trendshift.io/repositories/338605?utm_source=trendshift-badge&amp;utm_medium=badge&amp;utm_campaign=badge-trendshift-338605" target="_blank" rel="noopener noreferrer"><img src="https://trendshift.io/api/badge/trendshift/repositories/338605/daily?language=TypeScript" alt="livliv-dev%2Fplayer | Trendshift" width="250" height="55"/></a><br>
+  <a href="https://www.npmjs.com/package/@livliv-dev/player"><img alt="npm" src="https://img.shields.io/npm/v/@livliv-dev/player?color=ff6fae"></a>
+  <a href="LICENSE"><img alt="License: Apache-2.0" src="https://img.shields.io/badge/license-Apache--2.0-a98bff"></a>
 </p>
 
 <p align="center"><a href="README.md">English</a> · <b>中文</b> · <a href="README.ja.md">日本語</a> · <a href="README.vi.md">Tiếng Việt</a></p>
 
-<p align="center"><img src="media/demo.gif" alt="精选角色在呼吸、眨眼、转头、说话" width="720"></p>
+<p align="center"><img src="media/hero.gif" width="720" alt="Lilith、Nana 和 Mira 轮流歪头，头发跟着摆"></p>
 
-特点：
+<p align="center"><a href="https://livliv-dev.github.io/player/"><b>▶ 在浏览器里试试</b></a></p>
 
-- WebGL2，无依赖，核心 gzip 后约 30 KB
-- 口型同步（麦克风、音频、视频）和摄像头面捕（MediaPipe），都在浏览器里运行，按需引入
-- 支持 LivLiv、VRM 和 PNGTuber 三种角色，用同一套接口
-- 全身角色双脚站在地面上：会晃、会蹲，说话时上身轻轻一沉，取景自己选
-- [`characters/`](characters/) 里有 23 个精选角色，可以直接用
+- **小巧**：WebGL2，零依赖，gzip 后约 45 KB。
+- **会说话，也会学你**：跟着麦克风、音频或视频对口型，用摄像头跟着你的脸动。都在浏览器里跑，用到才加载。
+- **活灵活现**：会呼吸、会眨眼、会看你的鼠标，长头发还会甩。手感可以边播边调。
+- **合得来**：LivLiv、VRM、PNGTuber 角色一套接口；全身角色稳稳站在地上。
 
-## 试一试
-
-- **在线**：示例页在 [livliv-dev.github.io/player](https://livliv-dev.github.io/player/)。
-- **在本地**：`npm install && npm run build`，用任意静态服务器打开这个目录，访问 `/example/demo.html`
-  （表情、动作、麦克风、摄像头；`?model=../characters/<id>/` 换一个角色）。`/example/png.html` 和
-  `/example/vrm.html` 是 PNGTuber 和 VRM。
-- **在 livliv.ai 上**：那里的每个角色页都用同一套渲染播放这个角色。从 [livliv.ai/discover](https://livliv.ai/discover) 开始。
-
-## Project LivLiv
-
-我们希望，创造角色这件事能属于每一个人。
-
-我们正在开源 AI 角色创作工具链、[播放器与播放协议](https://github.com/livliv-dev/player)，还有[一方舞台，让你创作的角色与大家见面](https://github.com/livliv-dev/vtuber-stage)。
-
-欢迎来 [Discord](https://discord.gg/ac5qF36T2H) 聊聊角色创作，也可以在 [X（Twitter）](https://x.com/livliv_ai) 上关注我们。
-
-## 在自己的页面里用
+## 快速开始
 
 ```sh
-npm install @livliv-dev/player
+npm i @livliv-dev/player
 ```
 
 ```js
 import { Player } from '@livliv-dev/player'
 
 const player = new Player(document.querySelector('canvas'))
-await player.load('characters/k01/')   // 含 model.json 和 textures/ 的文件夹，或一个 .livliv 文件
-
-player.setExpression('smile')          // 可用的 id 在 player.expressions 里
+await player.load('https://livliv-dev.github.io/player/characters/v05.livliv')   // Lilith
 player.act('nod')
-player.params.mouthOpen = 0.6          // 0..1
 ```
 
-口型同步和面捕：
+好了，她已经在你的页面上了。再来两招：
 
 ```js
+// 说话：嘴型跟着声音动
 import { createSpeech } from '@livliv-dev/player/voice'
-import { startFaceTracking } from '@livliv-dev/player/tracking'   // 需要 @mediapipe/tasks-vision
-
 const speech = createSpeech(player)
-button.onclick = () => { speech.unlock(); speech.say('/reply.mp3') }
+button.onclick = () => { speech.unlock(); speech.say('/hello.mp3') }
 
+// 用摄像头跟着你的脸动（需要 @mediapipe/tasks-vision）
+import { startFaceTracking } from '@livliv-dev/player/tracking'
 await startFaceTracking(player)
 ```
 
-VRM 和 PNGTuber 用同一套接口：
+VRM 和 PNGTuber 走 `BodyPlayer`，接口一样。表情、动作、手感设置、录下的姿态这些，都在 [API.md](API.md)（英文）；`.livliv` 格式见 [FORMAT.md](FORMAT.md)。
 
-```js
-import { BodyPlayer } from '@livliv-dev/player/body'
-import { VrmBody } from '@livliv-dev/player/vrm'    // 需要 three 和 @pixiv/three-vrm
-import { PngBody } from '@livliv-dev/player/png'
+## 认识一下大家
 
-const vrm = new BodyPlayer(canvasA, new VrmBody())
-await vrm.load('/avatars/me.vrm')
-const png = new BodyPlayer(canvasB, new PngBody())
-await png.load({ closed: 'me-closed.png', open: 'me-open.png' })
-```
+23 个角色，署名就能免费用。点头像在示例页里看她动起来，点下面的 id 下载 `.livliv`。
 
-完整的 API 见 [API.md](API.md)（英文）：选项、参数、表情和动作、手感设置、驱动、录下的姿态和挂点、VRM 和 PNGTuber、不可信文件的上限、模型包和格式版本。LivLiv 模型包格式（`.livliv`、`model.json` v4）见 [FORMAT.md](FORMAT.md)，JSON Schema 在 [`schema/`](schema/)；v4 之前导出的模型包见 [FORMAT-v3.md](FORMAT-v3.md)，照样能播放。
+<table>
+  <tr>
+    <td align="center"><a href="https://livliv-dev.github.io/player/example/demo.html?model=../characters/v05/"><img src="characters/v05/cover.webp" width="110" alt="Lilith"></a><br><b>Lilith</b><br><a href="https://livliv-dev.github.io/player/characters/v05.livliv"><code>v05</code></a></td>
+    <td align="center"><a href="https://livliv-dev.github.io/player/example/demo.html?model=../characters/d03/"><img src="characters/d03/cover.webp" width="110" alt="Nana"></a><br><b>Nana</b><br><a href="https://livliv-dev.github.io/player/characters/d03.livliv"><code>d03</code></a></td>
+    <td align="center"><a href="https://livliv-dev.github.io/player/example/demo.html?model=../characters/v03/"><img src="characters/v03/cover.webp" width="110" alt="Mira"></a><br><b>Mira</b><br><a href="https://livliv-dev.github.io/player/characters/v03.livliv"><code>v03</code></a></td>
+    <td align="center"><a href="https://livliv-dev.github.io/player/example/demo.html?model=../characters/v07/"><img src="characters/v07/cover.webp" width="110" alt="Stella"></a><br><b>Stella</b><br><a href="https://livliv-dev.github.io/player/characters/v07.livliv"><code>v07</code></a></td>
+    <td align="center"><a href="https://livliv-dev.github.io/player/example/demo.html?model=../characters/v01/"><img src="characters/v01/cover.webp" width="110" alt="Aster"></a><br><b>Aster</b><br><a href="https://livliv-dev.github.io/player/characters/v01.livliv"><code>v01</code></a></td>
+    <td align="center"><a href="https://livliv-dev.github.io/player/example/demo.html?model=../characters/k01/"><img src="characters/k01/cover.webp" width="110" alt="Sena"></a><br><b>Sena</b><br><a href="https://livliv-dev.github.io/player/characters/k01.livliv"><code>k01</code></a></td>
+  </tr>
+  <tr>
+    <td align="center"><a href="https://livliv-dev.github.io/player/example/demo.html?model=../characters/char06/"><img src="characters/char06/cover.webp" width="110" alt="Aoi"></a><br><b>Aoi</b><br><a href="https://livliv-dev.github.io/player/characters/char06.livliv"><code>char06</code></a></td>
+    <td align="center"><a href="https://livliv-dev.github.io/player/example/demo.html?model=../characters/v06/"><img src="characters/v06/cover.webp" width="110" alt="Usa"></a><br><b>Usa</b><br><a href="https://livliv-dev.github.io/player/characters/v06.livliv"><code>v06</code></a></td>
+    <td align="center"><a href="https://livliv-dev.github.io/player/example/demo.html?model=../characters/s01/"><img src="characters/s01/cover.webp" width="110" alt="Hana"></a><br><b>Hana</b><br><a href="https://livliv-dev.github.io/player/characters/s01.livliv"><code>s01</code></a></td>
+    <td align="center"><a href="https://livliv-dev.github.io/player/example/demo.html?model=../characters/d01/"><img src="characters/d01/cover.webp" width="110" alt="Yui"></a><br><b>Yui</b><br><a href="https://livliv-dev.github.io/player/characters/d01.livliv"><code>d01</code></a></td>
+    <td align="center"><a href="https://livliv-dev.github.io/player/example/demo.html?model=../characters/d03ft/"><img src="characters/d03ft/cover.webp" width="110" alt="Nana"></a><br><b>Nana <sub>(精修版)</sub></b><br><a href="https://livliv-dev.github.io/player/characters/d03ft.livliv"><code>d03ft</code></a></td>
+    <td align="center"><a href="https://livliv-dev.github.io/player/example/demo.html?model=../characters/char07/"><img src="characters/char07/cover.webp" width="110" alt="Sora"></a><br><b>Sora</b><br><a href="https://livliv-dev.github.io/player/characters/char07.livliv"><code>char07</code></a></td>
+  </tr>
+  <tr>
+    <td align="center"><a href="https://livliv-dev.github.io/player/example/demo.html?model=../characters/k02/"><img src="characters/k02/cover.webp" width="110" alt="Elio"></a><br><b>Elio</b><br><a href="https://livliv-dev.github.io/player/characters/k02.livliv"><code>k02</code></a></td>
+    <td align="center"><a href="https://livliv-dev.github.io/player/example/demo.html?model=../characters/d02/"><img src="characters/d02/cover.webp" width="110" alt="Leo"></a><br><b>Leo</b><br><a href="https://livliv-dev.github.io/player/characters/d02.livliv"><code>d02</code></a></td>
+    <td align="center"><a href="https://livliv-dev.github.io/player/example/demo.html?model=../characters/v04/"><img src="characters/v04/cover.webp" width="110" alt="Kai"></a><br><b>Kai</b><br><a href="https://livliv-dev.github.io/player/characters/v04.livliv"><code>v04</code></a></td>
+    <td align="center"><a href="https://livliv-dev.github.io/player/example/demo.html?model=../characters/w01/"><img src="characters/w01/cover.webp" width="110" alt="Max"></a><br><b>Max</b><br><a href="https://livliv-dev.github.io/player/characters/w01.livliv"><code>w01</code></a></td>
+    <td align="center"><a href="https://livliv-dev.github.io/player/example/demo.html?model=../characters/p01/"><img src="characters/p01/cover.webp" width="110" alt="Kujira"></a><br><b>Kujira</b><br><a href="https://livliv-dev.github.io/player/characters/p01.livliv"><code>p01</code></a></td>
+    <td align="center"><a href="https://livliv-dev.github.io/player/example/demo.html?model=../characters/p02/"><img src="characters/p02/cover.webp" width="110" alt="Kujira Q"></a><br><b>Kujira Q</b><br><a href="https://livliv-dev.github.io/player/characters/p02.livliv"><code>p02</code></a></td>
+  </tr>
+  <tr>
+    <td align="center"><a href="https://livliv-dev.github.io/player/example/demo.html?model=../characters/p03/"><img src="characters/p03/cover.webp" width="110" alt="Pen"></a><br><b>Pen</b><br><a href="https://livliv-dev.github.io/player/characters/p03.livliv"><code>p03</code></a></td>
+    <td align="center"><a href="https://livliv-dev.github.io/player/example/demo.html?model=../characters/f05/"><img src="characters/f05/cover.webp" width="110" alt="Tsubaki"></a><br><b>Tsubaki</b><br><a href="https://livliv-dev.github.io/player/characters/f05.livliv"><code>f05</code></a><br><sub>全身</sub></td>
+    <td align="center"><a href="https://livliv-dev.github.io/player/example/demo.html?model=../characters/f06/"><img src="characters/f06/cover.webp" width="110" alt="Neve"></a><br><b>Neve</b><br><a href="https://livliv-dev.github.io/player/characters/f06.livliv"><code>f06</code></a><br><sub>全身</sub></td>
+    <td align="center"><a href="https://livliv-dev.github.io/player/example/demo.html?model=../characters/f07/"><img src="characters/f07/cover.webp" width="110" alt="Juno"></a><br><b>Juno</b><br><a href="https://livliv-dev.github.io/player/characters/f07.livliv"><code>f07</code></a><br><sub>全身</sub></td>
+    <td align="center"><a href="https://livliv-dev.github.io/player/example/demo.html?model=../characters/f08/"><img src="characters/f08/cover.webp" width="110" alt="Viola"></a><br><b>Viola</b><br><a href="https://livliv-dev.github.io/player/characters/f08.livliv"><code>f08</code></a><br><sub>全身</sub></td>
+    <td></td>
+  </tr>
+</table>
 
-**0.6 新增：** 头和身体动起来时，肩膀以下的长发会左右摆动（模型的 `tuning.hair_sway` 控制幅度，设为 0 即关闭），搭在身体上的长发跟着身体走，不再整片跟着头（`tuning.hair_rest`）；眨眼到一半时也不再露出半透明的眼珠。角色的手感设置（`tuning`：转头幅度、头发晃动、眨眼频率等）可以用 `player.tuning` 读取，用 `player.setTuning()` 在播放中直接修改，适合编辑器的滑块；`load(source, { continueMotion: true })` 让编辑后重新加载的角色接着原来的动作继续动。Blender 导出的 VRM 文件也能播放了。自己跑帧循环的代码可以从高级入口 `@livliv-dev/player/runtime` 直接拿到渲染器。为 0.5 写的页面无需改动。详见 API.md 的 [Feel settings](API.md#feel-settings-tuning-and-settuning)。
+可以直接用 URL 加载：`https://livliv-dev.github.io/player/characters/<id>.livliv`（带 CORS），也可以把
+[`characters/`](characters/) 里的文件夹复制到你的页面旁边。[`index.json`](https://livliv-dev.github.io/player/characters/index.json)
+里有完整列表。每个角色都带一张 `cover.webp`，加载时可以先显示（`poster` 选项）；全身角色用 `player.view.fit` 选取景：
+`'frame'`、`'knee'` 或 `'whole'`。
 
-> npm 包里只有播放器。精选角色在这个仓库的 [`characters/`](characters/) 里，把要用的角色连同许可一起复制到你的页面旁边。
+想要自己的角色？带上 PNGTuber 的图（两张就够）或 VRM；也可以在 [livliv.ai](https://livliv.ai) 用一张图做一个，下载它的 `.livliv`。
 
-## 精选角色
+## 最近更新
 
-`characters/` 里有 23 个角色，可以直接 `load()`。大部分由 LivLiv 制作：署名（「角色：LivLiv（livliv.ai）」）就能免费使用，个人也可以商用；不能出售角色本身或做成周边出售，不能用来训练 AI 模型。它们**不**适用 Apache 许可，完整条款见 [characters/LICENSE.md](characters/LICENSE.md)。Kujira、Kujira Q 和 Pen 来自别人的作品，条款见 [characters/CREDITS.md](characters/CREDITS.md)。
+**0.6**：长头发会甩，搭在身上的头发跟着身体走，眨眼干干净净，手感能用 `setTuning()` 边播边调。Blender 导出的 VRM 也能播了。给
+0.5 写的页面不用改。详细内容看 [更新日志](CHANGELOG.md) 和 [Releases](https://github.com/livliv-dev/player/releases)。
 
-**0.5.0 新增全身角色。** 全身角色从头画到脚，双脚站在地面上：会晃、会蹲，说话时上身轻轻一沉，脚不离地。精选角色里有 4 个全身角色：Tsubaki、Neve、Juno、Viola（f05–f08）。用 `player.view.fit` 选取景：`'frame'`（默认）、`'knee'` 或 `'whole'`，详见 API.md 的 [Full-body characters](API.md#full-body-characters)。
+## LivLiv 出品
 
-每个角色都带一张 `cover.webp`，是它的第一帧：`player.load(source, { poster })` 会在角色准备好之前显示它；想在脚本运行前就显示，可以参考 [example/loading.js](example/loading.js)。
+我们希望，创造角色这件事能属于每一个人。
 
-每个角色也是一个可以下载的单文件 `<id>.livliv`，地址是 `https://livliv-dev.github.io/player/characters/<id>.livliv`。它们带 CORS，别的网站上的页面也能直接从那里 `load()`；[`index.json`](https://livliv-dev.github.io/player/characters/index.json) 列出了全部角色。角色列表和下载链接见[英文 README](README.md#featured-characters)。
+我们正在开源 AI 角色创作工具链、[播放器与播放协议](https://github.com/livliv-dev/player)，还有[一方舞台，让你创作的角色与大家见面](https://github.com/livliv-dev/vtuber-stage)。
+用它做了好玩的东西？来 [Discord](https://discord.gg/ac5qF36T2H) 或 [X](https://x.com/livliv_ai) 给我们看看。
 
-## 用自己的角色
+<details>
+<summary><b>细则</b>：角色许可、AI、Live2D、嵌入、开发</summary>
 
-可以导入 PNGTuber 的几张图，或 VRM（用 three.js 画）；也可以在 [livliv.ai](https://livliv.ai) 用一张图做出自己的角色。
+### 角色许可
 
-- **PNGTuber**：两张图（闭嘴、张嘴），有闭眼的两张更好。
-- **VRM**：VRoid Studio 或任何能导出 VRM 0.x / 1.0 的工具做的。
-- **LivLiv 模型**：在 [livliv.ai](https://livliv.ai) 用一张图做出角色，在角色页下载**模型包**（一个 `.livliv` 文件），直接传给 `load()`（URL，或用户选的 `File`），解压后的文件夹也可以。全身角色也能播放（0.5 起）；livliv.ai 暂时还不提供全身角色的模型包。
+大部分精选角色由 LivLiv 制作：署名（「角色：LivLiv（livliv.ai）」）就能免费使用，个人也可以商用；不能出售角色本身或做成周边出售，不能用来训练
+AI 模型。它们**不**适用 Apache 许可，完整条款见 [characters/LICENSE.md](characters/LICENSE.md)。Kujira、Kujira Q 和 Pen
+来自别人的作品，条款见 [characters/CREDITS.md](characters/CREDITS.md)。npm 包里只有播放器：用到的角色请连同许可一起复制到你的页面旁边。
 
-## 关于播放器和角色
+### 关于 AI
 
-LivLiv Player 和 `.livliv` 格式是 LivLiv 独立做的，没有用 Live2D 的软件或 Cubism SDK，也不读 `.moc3` / `.cmo3` 文件。「Live2D」是 Live2D Inc. 的商标，LivLiv 与其无关联。
+在 livliv.ai 上制作角色会用到 AI，仓库里的精选角色也是在那里做的。Kujira、Kujira Q 和 Pen 改编自别人的角色；Nana 精修版（`d03ft`）另外用
+LivLiv 自己的工具加了会摆动的部件和转头的关键形。公开展示用 LivLiv 做的角色时，请注明 AI 参与制作，不要说成手绘或人工绑定的作品。模型包里的
+`meta.author` 和 `meta.license` 记的是署名和使用条款，请保留并遵守。
 
-在 livliv.ai 上制作角色会用到 AI。播放器本身只负责播放：不调用 AI 服务，只读取你指给它的文件。面捕在浏览器里运行 Google 的 MediaPipe，摄像头画面不离开设备；网络方面的细节见 API.md。
+播放器本身只负责播放：不调用 AI 服务，只读取你指给它的文件。面捕在浏览器里运行 Google 的 MediaPipe，摄像头画面不离开设备；网络方面的细节见 [API.md](API.md)。
 
-仓库里的精选角色也是在 LivLiv 上做的，同样用到了 AI；Kujira、Kujira Q 和 Pen 改编自别人的角色（[来源](characters/CREDITS.md)）。Nana 精修版（`d03ft`）另外用 LivLiv 自己的工具加了会摆动的部件和转头的关键形。
+### 不是 Live2D
 
-模型包里的 `meta.author` 和 `meta.license` 记的是署名和使用条款，请保留并遵守。公开展示用 LivLiv 做的角色时，请注明 AI 参与制作，不要说成手绘或人工绑定的作品。
+LivLiv Player 和 `.livliv` 格式是 LivLiv 独立做的，没有用 Live2D 的软件或 Cubism SDK，也不读 `.moc3` / `.cmo3` 文件。「Live2D」是
+Live2D Inc. 的商标，LivLiv 与其无关联。
 
-## 不写代码，直接嵌入
+### 不写代码，直接嵌入
 
 ```html
 <iframe src="https://livliv.ai/live/k01" width="480" height="640" allow="camera; microphone"
   style="border:0;background:transparent"></iframe>
 ```
 
-同一个 `/live/<id>` 页面背景透明，可以直接作为 OBS 的浏览器源。\
-(Powered by [https://livliv.ai](https://livliv.ai))
+`/live/<id>` 页面背景透明，也可以直接当 OBS 的浏览器源。
 
-## 开发
+### 开发
 
 ```sh
 git clone https://github.com/livliv-dev/player
 cd player
 npm install
 npm run check          # 类型检查
-npm run build          # dist/：index.js、tracking.js、voice.js、body.js、png.js、vrm.js（ES 模块）、chunks/ 和 types/
+npm run build          # dist/：各入口（ES 模块）、chunks/ 和 types/
 npm test               # 单元测试和模糊测试（Node 22.18 及以上，不需要浏览器）
 npm run test:browser   # 在无头 Chromium 里画出每个精选角色；先执行一次 npx playwright-core install chromium-headless-shell
-npm run test:engines   # 在 Firefox 和 WebKit 上跑一个小样本，机器要能启动 WebGL2（有 GPU 或软件 GL）；先执行一次 npx playwright-core install firefox webkit
+npm run test:engines   # 在 Firefox 和 WebKit 上跑一个小样本；先执行一次 npx playwright-core install firefox webkit
 ```
 
-`src/runtime/` 是 livliv.ai 自己在用的渲染和动作代码，这个仓库从它发布。参见 [CONTRIBUTING.md](CONTRIBUTING.md)。安全问题请按 [SECURITY.md](SECURITY.md) 报告。
+然后用任意静态服务器打开这个目录，访问 `/example/demo.html`（`?model=../characters/<id>/` 换角色）；`/example/png.html` 和
+`/example/vrm.html` 是 PNGTuber 和 VRM。`src/runtime/` 是 livliv.ai 自己在用的渲染和动作代码。参见 [CONTRIBUTING.md](CONTRIBUTING.md)，安全问题请按
+[SECURITY.md](SECURITY.md) 报告。
 
-## 浏览器支持
+### 浏览器支持
 
 需要 WebGL2 和 ES2023：Chrome / Edge 97+、Firefox 104+、Safari 15.4+。目前在桌面最新版上测过，手机还没有测。
 
-## 许可
+### 许可
 
-代码采用 [Apache License 2.0](LICENSE)（另见 [NOTICE](NOTICE)）。精选角色有自己的许可：[characters/LICENSE.md](characters/LICENSE.md)。你的版本可以继续用 LivLiv 的名字和标志，只要不自称官方版本。
+代码采用 [Apache License 2.0](LICENSE)（另见 [NOTICE](NOTICE)）。精选角色有自己的许可：[characters/LICENSE.md](characters/LICENSE.md)。你的版本可以继续用
+LivLiv 的名字和标志，只要不自称官方版本。
 
-## 致谢
+### 致谢
 
 感谢上善无形、ZipZipPipe 和贱兔死顺盖，Kujira、Kujira Q 和 Pen 基于他们的角色，详见 [characters/CREDITS.md](characters/CREDITS.md)。
+
+</details>
+
+<p align="center">
+  <img src="characters/v05/avatar.webp" width="48" alt="Lilith"> <img src="characters/d03/avatar.webp" width="48" alt="Nana"> <img src="characters/v03/avatar.webp" width="48" alt="Mira"><br>
+  <sub>介绍完啦，去做点可爱的东西吧。</sub>
+</p>

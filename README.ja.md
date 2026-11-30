@@ -5,146 +5,164 @@
   </picture>
 </p>
 
+<p align="center"><b>あなたの Web ページで、アニメキャラが息をして、まばたきして、しゃべります。</b><br>
+小さな WebGL2 プレイヤー。数行のコードで動き出して、キャラクター 23 体付き。</p>
+
 <p align="center">
-  超軽量の Web 向けキャラクタープレイヤー。リップシンクと Web カメラのフェイストラッキングに対応し、数行のコードでページや配信画面、アプリに組み込めます。<br>
-  さまざまなスタイルの厳選キャラクター 23 体を同梱。すぐに使えます。
+  <a href="https://trendshift.io/repositories/338605?utm_source=trendshift-badge&amp;utm_medium=badge&amp;utm_campaign=badge-trendshift-338605" target="_blank" rel="noopener noreferrer"><img src="https://trendshift.io/api/badge/trendshift/repositories/338605/daily?language=TypeScript" alt="livliv-dev%2Fplayer | Trendshift" width="250" height="55"/></a><br>
+  <a href="https://www.npmjs.com/package/@livliv-dev/player"><img alt="npm" src="https://img.shields.io/npm/v/@livliv-dev/player?color=ff6fae"></a>
+  <a href="LICENSE"><img alt="License: Apache-2.0" src="https://img.shields.io/badge/license-Apache--2.0-a98bff"></a>
 </p>
 
 <p align="center"><a href="README.md">English</a> · <a href="README.zh-CN.md">中文</a> · <b>日本語</b> · <a href="README.vi.md">Tiếng Việt</a></p>
 
-<p align="center"><img src="media/demo.gif" alt="厳選キャラクターが呼吸し、まばたきし、振り向き、話す様子" width="720"></p>
+<p align="center"><img src="media/hero.gif" width="720" alt="Lilith、Nana、Mira が順番に首をかしげ、髪が揺れる様子"></p>
 
-- WebGL2、依存なし、コアは gzip で約 30 KB
-- リップシンク（マイク、音声、動画）と Web カメラのフェイストラッキング（MediaPipe）はブラウザ内で動作し、必要なときだけ読み込めます
-- LivLiv・VRM・PNGTuber のキャラクターを同じ API で再生
-- 全身のキャラクターは足を地面に着けたまま、揺れ、しゃがみ、話すと上半身が沈みます。表示範囲も選べます
-- [`characters/`](characters/) に厳選キャラクター 23 体。すぐに使えます
+<p align="center"><a href="https://livliv-dev.github.io/player/"><b>▶ ブラウザで試してみる</b></a></p>
 
-## 試してみる
+- **小さい**：WebGL2、依存なし、gzip で約 45 KB。
+- **しゃべるし、まねもする**：マイク・音声・動画に合わせて口パク、Web カメラで顔の動きをトラッキング。どちらもブラウザ内で動き、使うときだけ読み込みます。
+- **ちゃんと生きてる**：呼吸して、まばたきして、マウスを目で追って、長い髪が揺れます。動きの感じは再生中に調整できます。
+- **仲よくできる**：LivLiv・VRM・PNGTuber のキャラクターを同じ API で。全身キャラクターは地面にしっかり立ちます。
 
-- **オンラインで**：デモページは [livliv-dev.github.io/player](https://livliv-dev.github.io/player/) にあります。
-- **手元で**：`npm install && npm run build` のあと、このフォルダを静的サーバーで配信して `/example/demo.html` を開きます
-  （表情、アクション、マイク、カメラ。`?model=../characters/<id>/` でキャラクターを切り替え）。`/example/png.html` と
-  `/example/vrm.html` は PNGTuber と VRM です。
-- **livliv.ai で**：各キャラクターのページで、同じレンダラーがそのキャラクターを動かしています。[livliv.ai/discover](https://livliv.ai/discover) からどうぞ。
-
-## Project LivLiv
-
-誰もが、思い描いたキャラクターをかたちにできるように。それが私たちの願いです。
-
-AI を使ったキャラクター制作のツール群、[プレイヤーとその再生プロトコル](https://github.com/livliv-dev/player)、そして[キャラクターをお披露目できる舞台](https://github.com/livliv-dev/vtuber-stage)をオープンソース化しています。
-
-ぜひ [Discord](https://discord.gg/ac5qF36T2H) に遊びに来てください。[X（Twitter）](https://x.com/livliv_ai) でも LivLiv をフォローしてもらえたらうれしいです。
-
-## 自分のページで使う
+## クイックスタート
 
 ```sh
-npm install @livliv-dev/player
+npm i @livliv-dev/player
 ```
 
 ```js
 import { Player } from '@livliv-dev/player'
 
 const player = new Player(document.querySelector('canvas'))
-await player.load('characters/k01/')   // model.json と textures/ のあるフォルダ、または .livliv ファイル
-
-player.setExpression('smile')          // 使える id は player.expressions に
+await player.load('https://livliv-dev.github.io/player/characters/v05.livliv')   // Lilith
 player.act('nod')
-player.params.mouthOpen = 0.6          // 0..1
 ```
 
-リップシンクとフェイストラッキング：
+これだけで、もうあなたのページにいます。ほかにも、こんなことができます。
 
 ```js
+// しゃべる：声に合わせて口が動く
 import { createSpeech } from '@livliv-dev/player/voice'
-import { startFaceTracking } from '@livliv-dev/player/tracking'   // @mediapipe/tasks-vision が必要
-
 const speech = createSpeech(player)
-button.onclick = () => { speech.unlock(); speech.say('/reply.mp3') }
+button.onclick = () => { speech.unlock(); speech.say('/hello.mp3') }
 
+// Web カメラであなたの顔の動きをまねる（@mediapipe/tasks-vision が必要）
+import { startFaceTracking } from '@livliv-dev/player/tracking'
 await startFaceTracking(player)
 ```
 
-VRM や PNGTuber も同じ API で：
+VRM と PNGTuber は `BodyPlayer` で、API は同じです。表情、アクション、動きの設定、記録したポーズなどは [API.md](API.md)（英語）に、`.livliv` 形式は [FORMAT.md](FORMAT.md) にあります。
 
-```js
-import { BodyPlayer } from '@livliv-dev/player/body'
-import { VrmBody } from '@livliv-dev/player/vrm'    // three と @pixiv/three-vrm が必要
-import { PngBody } from '@livliv-dev/player/png'
+## キャラクター紹介
 
-const vrm = new BodyPlayer(canvasA, new VrmBody())
-await vrm.load('/avatars/me.vrm')
-const png = new BodyPlayer(canvasB, new PngBody())
-await png.load({ closed: 'me-closed.png', open: 'me-open.png' })
-```
+23 体、クレジットを入れれば無料で使えます。絵をクリックするとデモで動き、下の id から `.livliv` をダウンロードできます。
 
-API の全体は [API.md](API.md)（英語）にあります：オプション、パラメーター、表情とアクション、動きの調整、ドライバー、記録したポーズと取り付け位置、VRM と PNGTuber、信頼できないファイルの上限、モデルパッケージ、フォーマットのバージョン。LivLiv のパッケージ形式（`.livliv`、`model.json` v4）は [FORMAT.md](FORMAT.md)、JSON Schema は [`schema/`](schema/) にあります。v4 より前に書き出したパッケージは [FORMAT-v3.md](FORMAT-v3.md) のとおりで、そのまま再生できます。
+<table>
+  <tr>
+    <td align="center"><a href="https://livliv-dev.github.io/player/example/demo.html?model=../characters/v05/"><img src="characters/v05/cover.webp" width="110" alt="Lilith"></a><br><b>Lilith</b><br><a href="https://livliv-dev.github.io/player/characters/v05.livliv"><code>v05</code></a></td>
+    <td align="center"><a href="https://livliv-dev.github.io/player/example/demo.html?model=../characters/d03/"><img src="characters/d03/cover.webp" width="110" alt="Nana"></a><br><b>Nana</b><br><a href="https://livliv-dev.github.io/player/characters/d03.livliv"><code>d03</code></a></td>
+    <td align="center"><a href="https://livliv-dev.github.io/player/example/demo.html?model=../characters/v03/"><img src="characters/v03/cover.webp" width="110" alt="Mira"></a><br><b>Mira</b><br><a href="https://livliv-dev.github.io/player/characters/v03.livliv"><code>v03</code></a></td>
+    <td align="center"><a href="https://livliv-dev.github.io/player/example/demo.html?model=../characters/v07/"><img src="characters/v07/cover.webp" width="110" alt="Stella"></a><br><b>Stella</b><br><a href="https://livliv-dev.github.io/player/characters/v07.livliv"><code>v07</code></a></td>
+    <td align="center"><a href="https://livliv-dev.github.io/player/example/demo.html?model=../characters/v01/"><img src="characters/v01/cover.webp" width="110" alt="Aster"></a><br><b>Aster</b><br><a href="https://livliv-dev.github.io/player/characters/v01.livliv"><code>v01</code></a></td>
+    <td align="center"><a href="https://livliv-dev.github.io/player/example/demo.html?model=../characters/k01/"><img src="characters/k01/cover.webp" width="110" alt="Sena"></a><br><b>Sena</b><br><a href="https://livliv-dev.github.io/player/characters/k01.livliv"><code>k01</code></a></td>
+  </tr>
+  <tr>
+    <td align="center"><a href="https://livliv-dev.github.io/player/example/demo.html?model=../characters/char06/"><img src="characters/char06/cover.webp" width="110" alt="Aoi"></a><br><b>Aoi</b><br><a href="https://livliv-dev.github.io/player/characters/char06.livliv"><code>char06</code></a></td>
+    <td align="center"><a href="https://livliv-dev.github.io/player/example/demo.html?model=../characters/v06/"><img src="characters/v06/cover.webp" width="110" alt="Usa"></a><br><b>Usa</b><br><a href="https://livliv-dev.github.io/player/characters/v06.livliv"><code>v06</code></a></td>
+    <td align="center"><a href="https://livliv-dev.github.io/player/example/demo.html?model=../characters/s01/"><img src="characters/s01/cover.webp" width="110" alt="Hana"></a><br><b>Hana</b><br><a href="https://livliv-dev.github.io/player/characters/s01.livliv"><code>s01</code></a></td>
+    <td align="center"><a href="https://livliv-dev.github.io/player/example/demo.html?model=../characters/d01/"><img src="characters/d01/cover.webp" width="110" alt="Yui"></a><br><b>Yui</b><br><a href="https://livliv-dev.github.io/player/characters/d01.livliv"><code>d01</code></a></td>
+    <td align="center"><a href="https://livliv-dev.github.io/player/example/demo.html?model=../characters/d03ft/"><img src="characters/d03ft/cover.webp" width="110" alt="Nana"></a><br><b>Nana <sub>(精細版)</sub></b><br><a href="https://livliv-dev.github.io/player/characters/d03ft.livliv"><code>d03ft</code></a></td>
+    <td align="center"><a href="https://livliv-dev.github.io/player/example/demo.html?model=../characters/char07/"><img src="characters/char07/cover.webp" width="110" alt="Sora"></a><br><b>Sora</b><br><a href="https://livliv-dev.github.io/player/characters/char07.livliv"><code>char07</code></a></td>
+  </tr>
+  <tr>
+    <td align="center"><a href="https://livliv-dev.github.io/player/example/demo.html?model=../characters/k02/"><img src="characters/k02/cover.webp" width="110" alt="Elio"></a><br><b>Elio</b><br><a href="https://livliv-dev.github.io/player/characters/k02.livliv"><code>k02</code></a></td>
+    <td align="center"><a href="https://livliv-dev.github.io/player/example/demo.html?model=../characters/d02/"><img src="characters/d02/cover.webp" width="110" alt="Leo"></a><br><b>Leo</b><br><a href="https://livliv-dev.github.io/player/characters/d02.livliv"><code>d02</code></a></td>
+    <td align="center"><a href="https://livliv-dev.github.io/player/example/demo.html?model=../characters/v04/"><img src="characters/v04/cover.webp" width="110" alt="Kai"></a><br><b>Kai</b><br><a href="https://livliv-dev.github.io/player/characters/v04.livliv"><code>v04</code></a></td>
+    <td align="center"><a href="https://livliv-dev.github.io/player/example/demo.html?model=../characters/w01/"><img src="characters/w01/cover.webp" width="110" alt="Max"></a><br><b>Max</b><br><a href="https://livliv-dev.github.io/player/characters/w01.livliv"><code>w01</code></a></td>
+    <td align="center"><a href="https://livliv-dev.github.io/player/example/demo.html?model=../characters/p01/"><img src="characters/p01/cover.webp" width="110" alt="Kujira"></a><br><b>Kujira</b><br><a href="https://livliv-dev.github.io/player/characters/p01.livliv"><code>p01</code></a></td>
+    <td align="center"><a href="https://livliv-dev.github.io/player/example/demo.html?model=../characters/p02/"><img src="characters/p02/cover.webp" width="110" alt="Kujira Q"></a><br><b>Kujira Q</b><br><a href="https://livliv-dev.github.io/player/characters/p02.livliv"><code>p02</code></a></td>
+  </tr>
+  <tr>
+    <td align="center"><a href="https://livliv-dev.github.io/player/example/demo.html?model=../characters/p03/"><img src="characters/p03/cover.webp" width="110" alt="Pen"></a><br><b>Pen</b><br><a href="https://livliv-dev.github.io/player/characters/p03.livliv"><code>p03</code></a></td>
+    <td align="center"><a href="https://livliv-dev.github.io/player/example/demo.html?model=../characters/f05/"><img src="characters/f05/cover.webp" width="110" alt="Tsubaki"></a><br><b>Tsubaki</b><br><a href="https://livliv-dev.github.io/player/characters/f05.livliv"><code>f05</code></a><br><sub>全身</sub></td>
+    <td align="center"><a href="https://livliv-dev.github.io/player/example/demo.html?model=../characters/f06/"><img src="characters/f06/cover.webp" width="110" alt="Neve"></a><br><b>Neve</b><br><a href="https://livliv-dev.github.io/player/characters/f06.livliv"><code>f06</code></a><br><sub>全身</sub></td>
+    <td align="center"><a href="https://livliv-dev.github.io/player/example/demo.html?model=../characters/f07/"><img src="characters/f07/cover.webp" width="110" alt="Juno"></a><br><b>Juno</b><br><a href="https://livliv-dev.github.io/player/characters/f07.livliv"><code>f07</code></a><br><sub>全身</sub></td>
+    <td align="center"><a href="https://livliv-dev.github.io/player/example/demo.html?model=../characters/f08/"><img src="characters/f08/cover.webp" width="110" alt="Viola"></a><br><b>Viola</b><br><a href="https://livliv-dev.github.io/player/characters/f08.livliv"><code>f08</code></a><br><sub>全身</sub></td>
+    <td></td>
+  </tr>
+</table>
 
-**0.6 の新機能：** 頭や体が動くと、肩より下の長い髪が左右に揺れます（モデルの `tuning.hair_sway` で揺れ幅を調整、0 で無効）。体にかかった長い髪は、頭ではなく体について動きます（`tuning.hair_rest`）。まばたきの途中で虹彩が半透明に透けて見えることもなくなりました。キャラクターの動きの調整（`tuning`：首の回り具合、髪の揺れ、まばたきの頻度など）は `player.tuning` で読み取り、`player.setTuning()` で再生中にそのまま変更できるので、エディターのスライダーに使えます。`load(source, { continueMotion: true })` を使えば、編集のたびに読み込み直しても動きが途切れません。Blender から書き出した VRM も再生できるようになりました。独自のフレームループを回すコードは、上級者向けの入口 `@livliv-dev/player/runtime` からレンダラーそのものを使えます。0.5 向けに書いたページは変更不要です。詳しくは API.md の [Feel settings](API.md#feel-settings-tuning-and-settuning) をご覧ください。
+URL でそのまま読み込めます：`https://livliv-dev.github.io/player/characters/<id>.livliv`（CORS 付き）。[`characters/`](characters/) のフォルダをページの横にコピーしても使えます。一覧は [`index.json`](https://livliv-dev.github.io/player/characters/index.json) にあります。各キャラクターには `cover.webp` があり、読み込み中に表示できます（`poster` オプション）。全身キャラクターの表示範囲は `player.view.fit` で `'frame'`・`'knee'`・`'whole'` から選べます。
 
-> npm パッケージに入っているのはプレイヤーだけです。厳選キャラクターはこのリポジトリの [`characters/`](characters/) にあります。使うキャラクターをライセンスと一緒にページのそばにコピーしてください。
+自分のキャラクターも使えます。PNGTuber の画像（2 枚あれば OK）や VRM を持ってくるか、[livliv.ai](https://livliv.ai) で 1 枚の絵から作って `.livliv` をダウンロードしてください。
 
-## 厳選キャラクター
+## 新しくなったこと
 
-`characters/` には 23 体のキャラクターが入っていて、そのまま `load()` できます。大半は LivLiv が制作したもので、クレジット（「キャラクター：LivLiv（livliv.ai）」）を入れれば無料で使え、個人なら商用利用もできます。キャラクター自体やグッズの販売、AI モデルの学習には使えません。これらには Apache License は**適用されません**。条文は [characters/LICENSE.md](characters/LICENSE.md) をご覧ください。Kujira、Kujira Q、Pen は他の方の作品に基づくもので、条件は [characters/CREDITS.md](characters/CREDITS.md) にあります。
+**0.6**：長い髪が揺れて、体にかかった髪は体と一緒に動くように。まばたきはきれいに閉じ、動きの設定は `setTuning()` で再生中に変えられます。Blender から書き出した VRM も再生できます。0.5 向けに書いたページはそのまま動きます。詳しくは[変更履歴](CHANGELOG.md)と [Releases](https://github.com/livliv-dev/player/releases) へ。
 
-**0.5.0 の新機能：全身のキャラクター。** 頭から足まで描かれ、地面に立っています。足を着けたまま揺れ、しゃがみ、話すと上半身が沈みます。厳選キャラクターのうち Tsubaki、Neve、Juno、Viola（f05〜f08）の 4 体が全身です。表示範囲は `player.view.fit` で `'frame'`（既定）、`'knee'`、`'whole'` から選べます。詳しくは API.md の [Full-body characters](API.md#full-body-characters) をご覧ください。
+## LivLiv がつくっています
 
-各キャラクターには最初のフレームの `cover.webp` があります。`player.load(source, { poster })` を使うと、準備ができるまでそれを表示します。スクリプトが動く前から表示する方法は [example/loading.js](example/loading.js) にあります。
+誰もが、思い描いたキャラクターをかたちにできるように。それが私たちの願いです。
 
-各キャラクターは 1 つのファイル `<id>.livliv` としてもダウンロードできます。場所は `https://livliv-dev.github.io/player/characters/<id>.livliv` です。CORS 付きで配信しているので、別のサイトのページからもそこから直接 `load()` できます。全キャラクターの一覧は [`index.json`](https://livliv-dev.github.io/player/characters/index.json) にあります。キャラクターの一覧とダウンロードリンクは[英語の README](README.md#featured-characters) にあります。
+AI を使ったキャラクター制作のツール群、[プレイヤーとその再生プロトコル](https://github.com/livliv-dev/player)、そして[キャラクターをお披露目できる舞台](https://github.com/livliv-dev/vtuber-stage)をオープンソース化しています。何か作ったら、[Discord](https://discord.gg/ac5qF36T2H) や [X](https://x.com/livliv_ai) で見せてください。
 
-## 自分のキャラクター
+<details>
+<summary><b>細かいこと</b>：キャラクターのライセンス、AI、Live2D、埋め込み、開発</summary>
 
-PNGTuber の画像や VRM（three.js で描画）を読み込めます。[livliv.ai](https://livliv.ai) で 1 枚の絵から自分のキャラクターを作ることもできます。
+### キャラクターのライセンス
 
-- **PNGTuber**：2 枚の画像（口を閉じた絵、開いた絵）。目を閉じた 2 枚もあればなお良いです。
-- **VRM**：VRoid Studio など、VRM 0.x / 1.0 を書き出せるツールで作ったもの。
-- **LivLiv のモデル**：[livliv.ai](https://livliv.ai) で 1 枚の絵からキャラクターを作り、キャラクターページから**モデルパッケージ**（`.livliv` ファイル）をダウンロードします。そのまま `load()` に渡せます（URL、または選んでもらった `File`）。展開したフォルダでも構いません。全身のキャラクターも再生できます（0.5 から）。livliv.ai ではまだ全身キャラクターのパッケージを提供していません。
+厳選キャラクターの大半は LivLiv が制作したもので、クレジット（「キャラクター：LivLiv（livliv.ai）」）を入れれば無料で使え、個人なら商用利用もできます。キャラクター自体やグッズの販売、AI モデルの学習には使えません。これらには Apache License は**適用されません**。条文は [characters/LICENSE.md](characters/LICENSE.md) をご覧ください。Kujira、Kujira Q、Pen は他の方の作品に基づくもので、条件は [characters/CREDITS.md](characters/CREDITS.md) にあります。npm パッケージはプレイヤーだけです。使うキャラクターは、ライセンスと一緒にページの横へコピーしてください。
 
-## プレイヤーとキャラクターについて
+### AI について
+
+livliv.ai でのキャラクター制作には AI を使います。このリポジトリの厳選キャラクターもそこで作ったものです。Kujira、Kujira Q、Pen は他の方のキャラクターを翻案したもので、Nana のリファイン版（`d03ft`）には LivLiv 独自のツールで揺れるパーツと振り向きのキーフォームを加えています。LivLiv で作ったキャラクターを公開するときは AI が制作に関わっていることを明記し、手描きや手作業のリギングによる作品として紹介しないでください。パッケージの `meta.author` と `meta.license` は、クレジットと利用条件を記したものです。残したうえで従ってください。
+
+プレイヤー自体は再生するだけです。AI のサービスを呼び出すことはなく、指定されたファイルだけを読み込みます。フェイストラッキングはブラウザ内で Google の MediaPipe を動かし、カメラの映像は端末の外に出ません。通信について詳しくは [API.md](API.md) をご覧ください。
+
+### Live2D ではありません
 
 LivLiv Player と `.livliv` 形式は LivLiv が独自に開発したもので、Live2D のソフトウェアや Cubism SDK は使っておらず、`.moc3` / `.cmo3` ファイルも読み込みません。「Live2D」は Live2D Inc. の商標であり、LivLiv は同社と提携していません。
 
-livliv.ai でのキャラクター制作には AI を使います。プレイヤー自体は再生するだけです。AI のサービスを呼び出すことはなく、指定されたファイルだけを読み込みます。フェイストラッキングはブラウザ内で Google の MediaPipe を動かし、カメラの映像は端末の外に出ません。通信について詳しくは API.md をご覧ください。
-
-このリポジトリの厳選キャラクターも LivLiv で作ったもので、同じく AI を使っています。Kujira、Kujira Q、Pen は他の方のキャラクターを翻案したものです（[クレジット](characters/CREDITS.md)）。Nana のリファイン版（`d03ft`）には、LivLiv 独自のツールで揺れるパーツと振り向きのキーフォームを加えています。
-
-パッケージの `meta.author` と `meta.license` は、クレジットと利用条件を記したものです。残したうえで従ってください。LivLiv で作ったキャラクターを公開するときは AI が制作に関わっていることを明記し、手描きや手作業のリギングによる作品として紹介しないでください。
-
-## コードを書かずに埋め込む
+### コードを書かずに埋め込む
 
 ```html
 <iframe src="https://livliv.ai/live/k01" width="480" height="640" allow="camera; microphone"
   style="border:0;background:transparent"></iframe>
 ```
 
-同じ `/live/<id>` ページは背景が透明なので、そのまま OBS のブラウザソースに使えます。\
-(Powered by [https://livliv.ai](https://livliv.ai))
+`/live/<id>` ページは背景が透明なので、そのまま OBS のブラウザソースにも使えます。
 
-## 開発
+### 開発
 
 ```sh
 git clone https://github.com/livliv-dev/player
 cd player
 npm install
 npm run check          # 型チェック
-npm run build          # dist/：index.js、tracking.js、voice.js、body.js、png.js、vrm.js（ES モジュール）、chunks/ と types/
+npm run build          # dist/：各エントリ（ES モジュール）、chunks/ と types/
 npm test               # ユニットテストとファジング（Node 22.18 以降、ブラウザ不要）
 npm run test:browser   # ヘッドレス Chromium で全キャラクターを描画。最初に一度 npx playwright-core install chromium-headless-shell
-npm run test:engines   # Firefox と WebKit で小さなサンプルを実行。WebGL2 が動く環境（GPU かソフトウェア GL）が必要。最初に一度 npx playwright-core install firefox webkit
+npm run test:engines   # Firefox と WebKit で小さなサンプルを実行。最初に一度 npx playwright-core install firefox webkit
 ```
 
-`src/runtime/` は livliv.ai 自身が使っているレンダラーとモーションのコードで、このリポジトリはそこから公開しています。[CONTRIBUTING.md](CONTRIBUTING.md) もご覧ください。セキュリティの問題は [SECURITY.md](SECURITY.md) のとおりにご報告ください。
+そのあと、このフォルダを静的サーバーで配信して `/example/demo.html` を開きます（`?model=../characters/<id>/` でキャラクターを切り替え）。`/example/png.html` と `/example/vrm.html` は PNGTuber と VRM です。`src/runtime/` は livliv.ai 自身が使っているレンダラーとモーションのコードです。[CONTRIBUTING.md](CONTRIBUTING.md) もご覧ください。セキュリティの問題は [SECURITY.md](SECURITY.md) のとおりにご報告ください。
 
-## 対応ブラウザ
+### 対応ブラウザ
 
 WebGL2 と ES2023 が必要です：Chrome / Edge 97+、Firefox 104+、Safari 15.4+。テスト済みなのはデスクトップの最新版で、スマートフォンはまだテストしていません。
 
-## ライセンス
+### ライセンス
 
 コードは [Apache License 2.0](LICENSE) です（[NOTICE](NOTICE) も参照）。厳選キャラクターには別のライセンス [characters/LICENSE.md](characters/LICENSE.md) があります。LivLiv の名前とロゴは、公式版を名乗らない限り、あなたのバージョンでもそのまま使えます。
 
-## 謝辞
+### 謝辞
 
 Kujira、Kujira Q、Pen の元になったキャラクターの作者である上善无形さん、ZipZipPipe さん、贱兔死顺盖さんに感謝します。詳しくは [characters/CREDITS.md](characters/CREDITS.md) をご覧ください。
+
+</details>
+
+<p align="center">
+  <img src="characters/v05/avatar.webp" width="48" alt="Lilith"> <img src="characters/d03/avatar.webp" width="48" alt="Nana"> <img src="characters/v03/avatar.webp" width="48" alt="Mira"><br>
+  <sub>紹介はここまで。かわいいもの、つくってみてね。</sub>
+</p>
