@@ -592,7 +592,7 @@ export interface ShiftRun extends RunBase {
    *  (1 pressed in, past 0 on the rebound) and its speed, where the press went down (at rest), the way toward the face's
    *  middle, and the farthest the cheek may be pulled before its mesh would fold over (foldCap) */
   hold: { on: boolean; at: [number, number]; drag: [number, number]; moved: boolean; t0: number; up: number; cancel: boolean; last: number }
-  press: number; pv: number; pressAt: [number, number]; dir: [number, number]; cap: number
+  press: number; pv: number; pressAt: [number, number]; dir: [number, number]; cap: number; caps: Float64Array | null
   /** the steepest the dent of strength 1 at the press bends the meshes drawn (dentNorm; 1 where no mesh says) */
   dentNorm: number
 }
@@ -738,6 +738,42 @@ export function meshSlope(rest: ArrayLike<number>, tri: ArrayLike<number>, w: Ar
 }
 /** the farthest a cheek may be pulled over meshes whose steepest slope is `slope` (meshSlope) */
 export const foldCap = (slope: number) => (slope > 0 ? FOLD_SHARE / slope : Infinity)
+
+/** directions round the circle measured for directional pull caps (pullSlopes, capAlong)
+ *  @internal */
+export const CAP_WAYS = 32
+const CAP_COS = Float64Array.from({ length: CAP_WAYS }, (_, k) => Math.cos((2 * Math.PI * k) / CAP_WAYS))
+const CAP_SIN = Float64Array.from({ length: CAP_WAYS }, (_, k) => Math.sin((2 * Math.PI * k) / CAP_WAYS))
+
+/** For each direction round the circle, the steepest negative directional derivative -(u · grad w) over a mesh's
+ *  triangles: pulling along u closes a triangle at rate max(0, -(u · grad w)), whereas pulling along +grad w only
+ *  stretches it. Merges into `out` when given
+ *  @internal */
+export function pullSlopes(rest: ArrayLike<number>, tri: ArrayLike<number>, w: ArrayLike<number>, out: Float64Array = new Float64Array(CAP_WAYS)): Float64Array {
+  for (let t = 0; t + 2 < tri.length; t += 3) {
+    const a = tri[t], b = tri[t + 1], c = tri[t + 2], wa = w[a], wb = w[b], wc = w[c]
+    if (wa === wb && wb === wc) continue
+    const ax = rest[2 * a], ay = rest[2 * a + 1], ux = rest[2 * b] - ax, uy = rest[2 * b + 1] - ay, vx = rest[2 * c] - ax, vy = rest[2 * c + 1] - ay
+    const det = ux * vy - uy * vx
+    if (!(Math.abs(det) > 1e-9)) continue
+    const db = wb - wa, dc = wc - wa, gx = (db * vy - dc * uy) / det, gy = (dc * ux - db * vx) / det
+    for (let k = 0; k < CAP_WAYS; k++) {
+      const s = -(gx * CAP_COS[k] + gy * CAP_SIN[k])
+      if (s > out[k]) out[k] = s
+    }
+  }
+  return out
+}
+
+/** The farthest a cheek may be pulled along (dx, dy) without folding its mesh: takes the stricter of the two bounding
+ *  sampled directions, never below R.cap
+ *  @internal */
+export function capAlong(R: { cap: number; caps: Float64Array | null }, dx: number, dy: number): number {
+  if (!R.caps || !(dx * dx + dy * dy > 1e-12)) return R.cap
+  const a = (((Math.atan2(dy, dx) / (2 * Math.PI)) % 1) + 1) % 1 * CAP_WAYS
+  const i0 = Math.floor(a) % CAP_WAYS, i1 = (i0 + 1) % CAP_WAYS
+  return Math.max(R.cap, Math.min(R.caps[i0], R.caps[i1]))
+}
 
 /** How steeply the dent of strength 1 at `at` (radius `rp`) bends a mesh: over each triangle, the largest stretch of
  *  its displacement -env · exp(-|q|² / rp²) · q (q from the press; `env` the dent's reach at each vertex, 0 where it
@@ -966,7 +1002,7 @@ export class SoftRig {
         : [def.center[0], def.center[1]]
       const dir: [number, number] = def.kind === 'cheek' ? [Math.sign(midX - def.center[0]), 0] : [0, 0]
       return { kind: def.kind, part, def, anchor, lobes, x: new Float64Array(4), u: new Float64Array(4), shown: new Float64Array(4), mouth: 0, ...start,
-        hold: freeHold(), press: 0, pv: 0, pressAt: [anchor[0], anchor[1]], dir, cap: Infinity, dentNorm: 1 }
+        hold: freeHold(), press: 0, pv: 0, pressAt: [anchor[0], anchor[1]], dir, cap: Infinity, caps: null, dentNorm: 1 }
     })
     this.turns = this.runs.filter((R): R is TurnRun => R.kind === 'ear')
     this.shifts = this.runs.filter((R): R is ShiftRun => R.kind !== 'ear')
@@ -1031,9 +1067,10 @@ export class SoftRig {
       if (R.hold.on && k.time - R.hold.last > HOLD_LOST) this.touchUp(k.time, true)
       const h = R.hold, held = h.on || (k.time - h.t0 < MIN_PRESS && h.up >= h.t0 && !h.cancel), pressT = held && !h.moved ? 1 : 0
       if (!held && R.x.every((v) => v === 0) && R.u.every((v) => v === 0) && R.press === 0 && R.pv === 0) { this.show(R); return }
-      const reach = Math.min(k.gain * D.reach, R.cap), n = R.dir
+      const cap = h.on && h.moved ? capAlong(R, h.drag[0], h.drag[1]) : R.cap
+      const reach = Math.min(k.gain * D.reach, cap), n = R.dir
       const [dx, dy] = h.on && h.moved ? dragCap(h.drag[0], h.drag[1], n, reach, D.inward) : [0, 0]
-      const tx = dx + pressT * D.squish * reach * n[0], ty = dy + pressT * D.squish * reach * n[1]
+      const tx = dx + pressT * D.squish * Math.min(k.gain * D.reach, R.cap) * n[0], ty = dy + pressT * D.squish * Math.min(k.gain * D.reach, R.cap) * n[1]
       this.spring(R, 0, 2 * Math.PI * (held ? HOLD_HZ : D.hz), held ? HOLD_DAMP : D.damp, 0, 0, tx, ty, dt)
       const wp = 2 * Math.PI * (pressT ? PRESS_IN_HZ : D.hz * 1.3), zp = pressT ? PRESS_IN_DAMP : D.damp, m = substeps(wp, zp, dt), hp = dt / m
       for (let j = 0; j < m; j++) { R.pv += (-wp * wp * (R.press - pressT) - 2 * zp * wp * R.pv) * hp; R.press += R.pv * hp }
@@ -1075,10 +1112,11 @@ export class SoftRig {
       if (R.lobes > 1) { S[2] = softLimit(D.pair.gain * X[2], D.max); S[3] = softLimit(D.pair.gain * X[3], D.max) }
     } else {
       // never past the fold, whatever the spring does (a weak one let go at speed, a cheek loaded again smaller)
-      const L = Math.sqrt(X[0] * X[0] + X[1] * X[1]), k = L > R.cap ? R.cap / L : 1
+      const cap = capAlong(R, X[0], X[1])
+      const L = Math.sqrt(X[0] * X[0] + X[1] * X[1]), k = L > cap ? cap / L : 1
       S[0] = X[0] * k; S[1] = X[1] * k; S[3] = 0
       // the dent, within what the pull leaves of a triangle's bend (|u| · slope, the slope FOLD_SHARE / cap)
-      const room = Math.max(0, BEND_MAX - (R.cap < Infinity ? (FOLD_SHARE * L * k) / R.cap : 0)) / Math.max(1e-6, R.dentNorm), most = Math.min(DENT_MAX, room)
+      const room = Math.max(0, BEND_MAX - (cap < Infinity ? (FOLD_SHARE * L * k) / cap : 0)) / Math.max(1e-6, R.dentNorm), most = Math.min(DENT_MAX, room)
       S[2] = R.press === 0 ? 0 : Math.max(-most, Math.min(most, R.press * (D as Cheek).press * this.cheekGain))
     }
   }

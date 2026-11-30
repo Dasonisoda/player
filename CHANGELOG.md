@@ -14,7 +14,8 @@ presses and pulls, and soft masses that sway with the body. A page written for 0
   [FORMAT.md](FORMAT.md#appendix-e-soft-parts-rigparts-43)):
   - **ear**: an upright animal ear swings a little as the head moves and twitches now and then (every 5–10 s).
   - **cheek**: a pointer presses it (a dent) and pulls it a little way, and it springs back when let go. Nothing else
-    moves it. The pull stops short of where the picture would fold, whatever the model asks.
+    moves it. The pull stops short of where the picture would fold, whatever the model asks, measured the way it is
+    pulled: a pull that only stretches the picture there goes farther than one that squeezes it.
   - **mass**: one or two lobes (a plush mascot's belly, say) sway as the body and the head move, rise with a breath and
     dip as the mouth opens; the second lobe a little out of step with the first.
   - Any kind may carry cuts across an axis, lines kept still (pins), a mask of how much each place may move, and layer

@@ -22,7 +22,7 @@ import { CROUCH_CAM, FB_ANKLE, FB_ANKLE_BAND, FB_CAM_SWAY, FB_GAIN, FB_HEM_C, FB
   FB_HIP_BACK, FB_HIP_C, FB_HIP_IDLE, FB_HIP_K, FB_HIP_REACH, FB_HIP_SLIDE, FB_HIP_TILT, FB_SHOULDER_ANSWER, FB_WAIST,
   fitBox, fullBody, type BodyAnchors, type Fit, type FullBody } from './fullbody'
 import { BLINK_HOLD, PARAM_RANGES, blinkOpen, blinkOver, defaultParams, eyeFade, smooth, type Params } from './params'
-import { DENT_R, REACT_GAP, REACT_POOL_MAX, REACT_SEED, SoftRig, TAKE, dentNorm, fieldOf, foldCap, latticeBox, meshSlope, moveVertices, partsGains, partsOn, reactionDraw, reactionGoesOn, reactionIds, reactionOn, reactionPick, reactionRun, readParts, seeded, softRandom, stepReactions, vertexData, withinBudget, type PartDef, type ReactFace, type ReactionIds, type TouchReaction } from './parts'
+import { DENT_R, REACT_GAP, REACT_POOL_MAX, REACT_SEED, SoftRig, TAKE, dentNorm, fieldOf, foldCap, latticeBox, meshSlope, pullSlopes, moveVertices, partsGains, partsOn, reactionDraw, reactionGoesOn, reactionIds, reactionOn, reactionPick, reactionRun, readParts, seeded, softRandom, stepReactions, vertexData, withinBudget, type PartDef, type ReactFace, type ReactionIds, type TouchReaction } from './parts'
 
 export { BLINK_HOLD, PARAM_RANGES, blinkOpen, blinkOver, defaultParams, eyeFade, smooth, type Params }
 
@@ -1006,15 +1006,20 @@ export class Puppet {
       })
       if (sets.length) L.inParts = sets
     }
-    // a cheek is pulled no farther than its weights over the meshes drawn allow before a triangle would turn over
-    const slope = new Map<number, number>()
+    // a cheek is pulled no farther than its weights over the meshes drawn allow before a triangle would turn over:
+    // whichever way (the steepest slope), and each way round (the most a pull that way closes a triangle)
+    const slope = new Map<number, number>(), ways = new Map<number, Float64Array>()
     for (const L of this.layers) for (const s of L.inParts ?? []) {
       if (rig.runs[s.k].kind !== 'cheek') continue
       const w = new Float32Array(L.rest.length / 2)
       for (let j = 0; j < s.i.length; j++) w[s.i[j]] = s.d[4 * j]
       slope.set(s.k, Math.max(slope.get(s.k) ?? 0, meshSlope(L.rest, L.tri, w)))
+      ways.set(s.k, pullSlopes(L.rest, L.tri, w, ways.get(s.k)))
     }
-    for (const [k, g] of slope) { const R = rig.runs[k]; if (R.kind !== 'ear') R.cap = foldCap(g) }
+    for (const [k, g] of slope) {
+      const R = rig.runs[k]
+      if (R.kind !== 'ear') { R.cap = foldCap(g); R.caps = Float64Array.from(ways.get(k)!, foldCap) }
+    }
     return rig
   }
 

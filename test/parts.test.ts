@@ -8,7 +8,7 @@ import { GROUPS, LIMITS } from '../src/runtime/format'
 import { Puppet, ownTuning } from '../src/runtime/puppet'
 import {
   CHEEK, CHEEK_REACH, EAR, EAR_EVERY, EVERY_RANGE, MASS, MASS_BAND, MASS_PAIR, MASS_SCALED, PART_FIELDS, PARTS_GAIN_MAX, SoftRig, TWITCH_PUSH,
-  DENT_MAX, DENT_R, FOLD_SHARE, HOLD_LOST, MIN_PRESS, REACT_IN, REACT_OUT, cheekField, dentNorm, dragCap, fieldOf, foldCap, lobeAt, meshSlope, maskAt, massField, moveVertices, partsGain,
+  CAP_WAYS, DENT_MAX, DENT_R, FOLD_SHARE, HOLD_LOST, MIN_PRESS, REACT_IN, REACT_OUT, capAlong, cheekField, dentNorm, dragCap, fieldOf, foldCap, lobeAt, meshSlope, maskAt, massField, moveVertices, partsGain, pullSlopes,
   partsGains, reactionExpression, readParts, seeded, sharedAt, spineField, stepReaction, vertexData, withinBudget, type Cheek, type Ear, type Mass,
   REACT_GAP, REACT_HOLD_AFTER, REACT_MANY_FROM, REACT_POKE_FROM, REACT_POOL_MAX, reactionDraw, reactionIds, reactionOn, reactionPick, reactionRun, stepReactions, type ReactFace,
   type Part, type ShiftRun,
@@ -700,6 +700,44 @@ describe('a cheek under a pointer', () => {
     assert.equal(foldCap(0), Infinity)
     const R = new SoftRig([c], 512, 0, seeded(1), undefined, 512).shifts[0]
     assert.deepEqual(R.dir, [1, 0])
+  })
+
+  it('measured the way it is pulled: a pull that only stretches the mesh goes farther, and none folds it', () => {
+    // cut across below an eye: the weight rises over a band going down, so a pull up closes the band and one down
+    // stretches it
+    const c = parts([cheek({ cuts: [{ axis: 'y', from: 600, to: 625 }] })]).got[0] as Cheek, f = cheekField(c)
+    const m = lattice(300, 540, 500, 700, 4), w = new Float32Array(m.rest.length / 2).map((_, k) => f.at(m.rest[2 * k], m.rest[2 * k + 1]))
+    const slopes = pullSlopes(m.rest, m.tri, w), R = { cap: foldCap(meshSlope(m.rest, m.tri, w)), caps: Float64Array.from(slopes, foldCap) }
+    assert.equal(slopes.length, CAP_WAYS)
+    // every way round, to the degree: the cap that way folds nothing, and is never less than the one cap every way
+    let farther = 0
+    for (let deg = 0; deg < 360; deg++) {
+      const th = (deg * Math.PI) / 180, x = Math.cos(th), y = Math.sin(th), cap = capAlong(R, x, y)
+      assert.ok(cap >= R.cap - 1e-9, `${deg}`)
+      assert.equal(folds(m, w, [cap * x, cap * y]), false, `${deg} ${cap}`)
+      if (cap > 1.4 * R.cap) farther++
+    }
+    assert.ok(farther > 90, `${farther}`)
+    // up closes the band: about the cap every way, and the fold itself (FOLD_SHARE farther) does fold; down, much farther
+    const up = capAlong(R, 0, -1), down = capAlong(R, 0, 1)
+    assert.ok(up < 1.1 * R.cap, `${up} ${R.cap}`)
+    assert.equal(folds(m, w, [0, (-1.05 * up) / FOLD_SHARE]), true)
+    assert.ok(down > 1.5 * R.cap, `${down} ${R.cap}`)
+    // no caps, or no way: the one cap
+    assert.equal(capAlong({ cap: 7, caps: null }, 1, 0), 7)
+    assert.equal(capAlong(R, 0, 0), R.cap)
+  })
+
+  it('a drag goes as far as the way it goes allows, past the cap every way where that only stretches', () => {
+    const c = parts([cheek({ reach: 30 })]).got[0] as Cheek
+    const caps = new Float64Array(CAP_WAYS).fill(25); caps[CAP_WAYS / 4] = 25; caps[(3 * CAP_WAYS) / 4] = 8  // up: 8
+    const pull = (dx: number, dy: number, withCaps: boolean) => hold(c, 1.5, (rig, R2, t) => {
+      if (Math.abs(t - 1 / 120) < 1e-9) { R2.cap = 8; R2.caps = withCaps ? caps : null; rig.touchDown(R2, [400, 620], [400, 620], t); rig.touchMove(dx, dy, t) }
+    }).seen.at(-1)!.x
+    const len = (v: number[]) => Math.hypot(v[0], v[1])
+    assert.ok(len(pull(0, 500, false)) <= 8 + 1e-9)                       // the one cap: 8 every way
+    assert.ok(len(pull(0, 500, true)) > 20 && len(pull(0, 500, true)) <= 25)  // down: to its own cap
+    assert.ok(len(pull(0, -500, true)) <= 8 + 1e-9)                       // up: still 8
   })
 
   it('pressed, dragged and let go at press 1, squish 1, strength 2, no triangle turns over; at the defaults the dent is as before', () => {
