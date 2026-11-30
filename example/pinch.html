@@ -39,6 +39,13 @@
     return files
   }
   const sources = { nana, kujira: async () => new URL('../characters/p01/', import.meta.url).href }
+  // each round of taps shows a face of its own, never the last round's (expressions); Kujira's sixth quick tap in a
+  // round puffs her cheeks (many), and a long press is shy (hold)
+  const reactions = {
+    nana: { expression: 'shy', weight: 0.8, tap: 1.2, expressions: ['shy', 'smile'] },
+    kujira: { expression: 'shy', weight: 0.8, tap: 1.2, expressions: ['shy', 'x_c748d9', 'surprised', 'x_e9e777', 'x_92dd39', 'x_1d1974', 'laugh'],
+      many: { expression: 'puffed', from: 6 }, hold: { expression: 'shy', after: 0.8 } },
+  }
 
   let held = null, showing = null
   async function show(c) {
@@ -51,7 +58,9 @@
     try {
       await player.load(await sources[c]())
     } catch (e) { note.textContent = e.message; throw e }
-    if (showing === c) note.textContent = 'Tap a cheek to poke it. Press and drag to pull it; let go and it springs back.'
+    if (showing !== c) return
+    player.touchReaction = reactions[c]
+    note.textContent = 'Tap a cheek to poke it. Press and drag to pull it; let go and it springs back.'
   }
   for (const b of document.querySelectorAll('#pick button')) b.addEventListener('click', () => show(b.dataset.c))
   await show(new URLSearchParams(location.search).get('c') === 'kujira' ? 'kujira' : 'nana')

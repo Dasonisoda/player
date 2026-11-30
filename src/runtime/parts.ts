@@ -809,11 +809,17 @@ export function reactionOn(time: number, t: SoftRig['touchT'], held: boolean, r:
  *  from its `poke.from`-th press poke's expression shows, from its `many.from`-th many's (over poke's); a press held
  *  `hold.after` s turns to hold's, which stays after it lets go. An expression is an id of the model's ('shy' also finds
  *  a model's own expression labelled as the standard shy one); '' or one the model does not have: none by it (for poke,
- *  many and hold: as if not given) */
+ *  many and hold: as if not given). With `expressions`, each run shows one of them, drawn at its first press, in place
+ *  of `expression` */
 export interface TouchReaction {
   expression: string
   weight: number
   tap: number
+  /** each run of presses draws one of these at random at its first press, never the one the run before showed while
+   *  there is another, and shows it in place of `expression` (poke, many and hold still show over it). Ids the model
+   *  does not have are left out; none left (or none given): `expression`. Drawn from partsSeed's numbers when it is set.
+   *  A change counts from the next run: the run going on keeps the one it drew. The first 64 are read */
+  expressions?: readonly string[]
   /** from the run's `from`-th press (default 3) */
   poke?: { expression: string; from?: number }
   /** from the run's `from`-th press (default 6), over poke */
@@ -826,11 +832,16 @@ export interface TouchReaction {
 /** the gestures' defaults: poke from the 3rd press of a run, many from the 6th, hold after 0.8 s, a run's gap 2 s
  *  @internal */
 export const REACT_POKE_FROM = 3, REACT_MANY_FROM = 6, REACT_HOLD_AFTER = 0.8, REACT_GAP = 2
+/** at most this many of a touch reaction's `expressions` are read
+ *  @internal */
+export const REACT_POOL_MAX = 64
 
 /** a touch reaction's expressions as a model has them, its numbers in range
  *  @internal */
 export interface ReactionIds {
   tap: string | null
+  /** the expressions a run draws from, as the model has them (each once); [] none */
+  pool: string[]
   poke: { id: string; from: number } | null
   many: { id: string; from: number } | null
   hold: { id: string; after: number } | null
@@ -848,8 +859,10 @@ export function reactionIds(expressions: { id: string; label?: string; labels?: 
   const has = (v: unknown): v is string => typeof v === 'string' && v !== '' && E.some((e) => e.id === v)
   const count = (v: unknown, d: number) => (typeof v === 'number' && Number.isFinite(v) && v >= 1 ? Math.ceil(v) : d)
   const p = field(R.poke), m = field(R.many), h = field(R.hold)
+  const pool = Array.isArray(R.expressions) ? R.expressions.slice(0, REACT_POOL_MAX).map((v) => (typeof v === 'string' && v !== '' ? reactionExpression(E, v) : null)) : []
   return {
     tap: typeof R.expression === 'string' && R.expression !== '' ? reactionExpression(E, R.expression) : null,
+    pool: [...new Set(pool.filter((v): v is string => v !== null))],
     poke: p && has(p.expression) ? { id: p.expression, from: count(p.from, REACT_POKE_FROM) } : null,
     many: m && has(m.expression) ? { id: m.expression, from: count(m.from, REACT_MANY_FROM) } : null,
     hold: h && has(h.expression) ? { id: h.expression, after: typeof h.after === 'number' && Number.isFinite(h.after) && h.after > 0 ? h.after : REACT_HOLD_AFTER } : null,
@@ -860,17 +873,34 @@ export function reactionIds(expressions: { id: string; label?: string; labels?: 
  *  and starts one (1) otherwise or when the system took that one; `t` the last press's times, before this one
  *  @internal */
 export function reactionRun(n: number, t: SoftRig['touchT'], time: number, gap: number): number {
-  return !t.cancel && t.up >= t.down && time - t.up <= gap ? n + 1 : 1
+  return reactionGoesOn(t, time, gap) ? n + 1 : 1
+}
+/** whether a press at `time` goes on the run of the last one (`t` its times): within `gap` s of it letting go, and not
+ *  ended by the system
+ *  @internal */
+export function reactionGoesOn(t: SoftRig['touchT'], time: number, gap: number): boolean {
+  return !t.cancel && t.up >= t.down && time - t.up <= gap
 }
 /** The expression a touch reaction picks for the run's n-th press at `time`: hold's once that press is (or was) held
- *  `after` s, else many's from its from-th, poke's from its from-th, else the tap's; null: none
+ *  `after` s, else many's from its from-th, poke's from its from-th, else the run's own (`drawn`, from the pool), else
+ *  the tap's; null: none
  *  @internal */
-export function reactionPick(ids: ReactionIds, n: number, t: SoftRig['touchT'], held: boolean, time: number): string | null {
+export function reactionPick(ids: ReactionIds, n: number, t: SoftRig['touchT'], held: boolean, time: number, drawn: string | null = null): string | null {
   if (ids.hold && !t.cancel && (held ? time - t.down : t.up - t.down) >= ids.hold.after) return ids.hold.id
   if (ids.many && n >= ids.many.from) return ids.many.id
   if (ids.poke && n >= ids.poke.from) return ids.poke.id
-  return ids.tap
+  return drawn ?? ids.tap
 }
+/** The expression a new run draws from the pool (not empty): any but `last`, the one the run before showed by its own,
+ *  while the pool has another, each as likely; one number from `random` a draw
+ *  @internal */
+export function reactionDraw(pool: string[], last: string | null, random: () => number): string {
+  const from = pool.length > 1 && last !== null && pool.includes(last) ? pool.filter((id) => id !== last) : pool
+  return from[Math.min(from.length - 1, Math.floor(random() * from.length))]
+}
+/** the touch reaction's draws take their own numbers from partsSeed (this mixed in), so the twitches stay as they were
+ *  @internal */
+export const REACT_SEED = 0x51ed2701
 
 /** a face a touch reaction shows: its expression, its weight as shown, and whether it is on its way out
  *  @internal */

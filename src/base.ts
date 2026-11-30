@@ -37,8 +37,9 @@ export interface PlayerOptions {
   renderWhenHidden?: boolean
   /** the language expression names are picked in (`expressions[].label`; a BCP 47 tag, default the browser's) */
   lang?: string
-  /** LivLiv models: a seed for the soft parts' twitches, so every load twitches at the same moments (tests, recordings);
-   *  missing or null, they come at random. The idle motion's own randomness is not this */
+  /** LivLiv models: a seed for the soft parts' twitches and the touch reaction's draws (`expressions`), so every load
+   *  twitches at the same moments and draws the same (tests, recordings); missing or null, they come at random. The idle
+   *  motion's own randomness is not this */
   partsSeed?: number | null
 }
 

@@ -114,6 +114,9 @@ player.touchReaction = { expression: 'shy', weight: 0.8, tap: 1.2 }
 player.touchReaction = null
 const gestures: TouchReaction = { expression: '', weight: 0.8, tap: 1.2, poke: { expression: 'angry' }, many: { expression: 'sad', from: 6 }, hold: { expression: 'smile', after: 0.8 }, gap: 2 }
 player.touchReaction = gestures
+player.touchReaction = { ...gestures, expressions: ['shy', 'smile', 'surprised'] }
+// @ts-expect-error a list of expression ids
+player.touchReaction = { expression: 'shy', weight: 0.8, tap: 1.2, expressions: 'smile' }
 const shown: { expression: string; weight: number } | null = player.touchReactionShown
 // @ts-expect-error what shows is read, not set
 player.touchReactionShown = null

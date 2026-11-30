@@ -74,7 +74,7 @@ new Player(canvas: HTMLCanvasElement, options?: PlayerOptions)
 | `renderWhenHidden` | `false` | keep drawing (and calling `onFrame`) while the canvas is out of view, for a live output or a recording; the browser still slows a tab in the background |
 | `parameterProfile` | none | a response profile for the final pose, see [Response profiles](#response-profiles) |
 | `lang` | the browser's | the language `expressions[].label` is picked in (a BCP 47 tag: `en`, `ja`, `zh-TW` …) |
-| `partsSeed` | none | a seed for the soft parts' twitches: every load twitches at the same moments (tests, recordings). Also `player.partsSeed`, from the next load |
+| `partsSeed` | none | a seed for the soft parts' twitches and the touch reaction's draws: every load twitches at the same moments and draws the same (tests, recordings). Also `player.partsSeed`, from the next load |
 
 `idle`, `followPointer`, `renderWhenHidden` and `parameterProfile` can also be changed later on the player.
 
@@ -286,6 +286,11 @@ model does not have is as if not given (many falls back to poke, poke to `expres
 is its default. One expression gives way to the next without a frame of the neutral face: the new one comes in full,
 then the old one goes. `player.touchReactionShown` says which one is on top and at what weight (null: none).
 
+To vary it, give `expressions`: each run draws one of them at random at its first press, never the one the run before
+showed while there is another, and shows it in place of `expression`; poke, many and hold still show over it. Ids the
+model does not have are left out (the first 64 are read), and with none left `expression` shows. The draws follow
+`partsSeed` when it is set. A new list counts from the next run: the run going on keeps the one it drew.
+
 ```js
 player.touchReaction = {
   expression: 'shy', weight: 0.8, tap: 1.2,
@@ -294,6 +299,8 @@ player.touchReaction = {
   hold: { expression: 'smile', after: 0.8 }, // held 0.8 s
   gap: 2,
 }
+// each run of presses a face of its own, not the last run's
+player.touchReaction = { expression: 'shy', weight: 0.8, tap: 1.2, expressions: ['shy', 'smile', 'surprised'] }
 ```
 
 ### Blinks
@@ -612,7 +619,7 @@ in `Puppet`, and neither is the first frame's warm-up: `puppet.prewarm` is off b
 changelog for 0.6.0). The feel settings are `puppet.tuning`, read each frame; after changing `turn`, `nod`, `fringe` or
 `hairRest` on a model with keyforms, call `puppet.retune()`. The soft parts are the renderer's: `readParts` reads
 `rig.parts` as it does, `puppet.parts` lists those it plays, `puppet.tuning.parts` (and `partsEar`, `partsCheek`,
-`partsMass` on top of it, each setting counted up to 2 and each kind at most 2) scales them, `puppet.partsSeed` seeds the twitches, and `puppet.touch()` takes a
+`partsMass` on top of it, each setting counted up to 2 and each kind at most 2) scales them, `puppet.partsSeed` seeds the twitches and the touch reaction's draws, and `puppet.touch()` takes a
 pointer on a cheek (`touching`, `touchAt`, `touchReaction`). Its idle motion is yours to tell: set `LivelyIdle.hold`
 from `puppet.touching` each frame, as Player does. So is the blink
 hand-over (`puppet.blinkHandover`, on); the hold that goes with it is the idle motion's: `LivelyIdle` and `IdleDriver` have

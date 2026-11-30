@@ -10,7 +10,7 @@ import {
   CHEEK, CHEEK_REACH, EAR, EAR_EVERY, EVERY_RANGE, MASS, MASS_BAND, MASS_PAIR, MASS_SCALED, PART_FIELDS, PARTS_GAIN_MAX, SoftRig, TWITCH_PUSH,
   DENT_MAX, DENT_R, FOLD_SHARE, HOLD_LOST, MIN_PRESS, REACT_IN, REACT_OUT, cheekField, dentNorm, dragCap, fieldOf, foldCap, lobeAt, meshSlope, maskAt, massField, moveVertices, partsGain,
   partsGains, reactionExpression, readParts, seeded, sharedAt, spineField, stepReaction, vertexData, withinBudget, type Cheek, type Ear, type Mass,
-  REACT_GAP, REACT_HOLD_AFTER, REACT_MANY_FROM, REACT_POKE_FROM, reactionIds, reactionOn, reactionPick, reactionRun, stepReactions, type ReactFace,
+  REACT_GAP, REACT_HOLD_AFTER, REACT_MANY_FROM, REACT_POKE_FROM, REACT_POOL_MAX, reactionDraw, reactionIds, reactionOn, reactionPick, reactionRun, stepReactions, type ReactFace,
   type Part, type ShiftRun,
 } from '../src/runtime/parts'
 
@@ -925,7 +925,7 @@ describe('the touch reaction by gesture', () => {
   })
 
   it('reads its fields: numbers not valid at their defaults, an id the model does not have as if not given', () => {
-    assert.deepEqual(reactionIds(E, { expression: 'shy', weight: 0.8, tap: 1.2 }), { tap: 'shy', poke: null, many: null, hold: null, gap: REACT_GAP })
+    assert.deepEqual(reactionIds(E, { expression: 'shy', weight: 0.8, tap: 1.2 }), { tap: 'shy', pool: [], poke: null, many: null, hold: null, gap: REACT_GAP })
     for (const bad of [NaN, Infinity, -1, 0, 0.5, '3', null]) {
       const ids = reactionIds(E, { ...all, poke: { expression: 'angry', from: bad }, many: { expression: 'sad', from: bad }, hold: { expression: 'pout', after: bad }, gap: bad })!
       assert.deepEqual([ids.poke!.from, ids.many!.from, ids.gap], [REACT_POKE_FROM, REACT_MANY_FROM, typeof bad === 'number' && bad >= 0 && Number.isFinite(bad) ? bad : REACT_GAP], String(bad))
@@ -943,7 +943,39 @@ describe('the touch reaction by gesture', () => {
     assert.deepEqual(reactionIds(labelled, { ...all, poke: { expression: 'shy' } })!.tap, 'x_1')
     assert.equal(reactionIds(labelled, { ...all, poke: { expression: 'shy' } })!.poke, null)
     assert.equal(reactionIds(E, null), null); assert.equal(reactionIds(E, 'shy'), null)
-    assert.deepEqual(reactionIds(E, { ...all, poke: 'angry', many: [1], hold: { expression: 7 } }), { tap: 'shy', poke: null, many: null, hold: null, gap: 2 })
+    assert.deepEqual(reactionIds(E, { ...all, poke: 'angry', many: [1], hold: { expression: 7 } }), { tap: 'shy', pool: [], poke: null, many: null, hold: null, gap: 2 })
+  })
+
+  it('a pool: each run draws its own, never the run before\'s while there is another; poke, many and hold over it', () => {
+    // the pool as the model has it: ids it has (shy also by label), each once; '', others and what is no string left out
+    const labelled = [{ id: 'x_1', label: 'Shy' }, ...E.filter((e) => e.id !== 'shy')]
+    assert.deepEqual(reactionIds(labelled, { ...all, expressions: ['smile', 'gone', '', 'shy', 7, null, 'smile', 'angry'] })!.pool, ['smile', 'x_1', 'angry'])
+    assert.deepEqual(reactionIds(E, { ...all, expressions: ['gone', ''] })!.pool, [])
+    for (const bad of [undefined, null, 'smile', { 0: 'smile' }, 3]) assert.deepEqual(reactionIds(E, { ...all, expressions: bad })!.pool, [], String(bad))
+    const long = [...Array(REACT_POOL_MAX).fill('gone'), 'smile']
+    assert.deepEqual(reactionIds(E, { ...all, expressions: long })!.pool, [])  // the first REACT_POOL_MAX are read
+    // the run's own in place of the tap's; poke, many and hold still over it
+    const ids = reactionIds(E, { ...all, expressions: ['smile'] })!, t = { down: 0, up: 0.1, cancel: false }
+    assert.deepEqual([1, 2, 3, 6].map((n) => reactionPick(ids, n, t, false, 0.2, 'smile')), ['smile', 'smile', 'angry', 'sad'])
+    assert.equal(reactionPick(ids, 1, { down: 0, up: 1, cancel: false }, false, 1.1, 'smile'), 'pout')
+    assert.equal(reactionPick(ids, 1, t, false, 0.2), 'shy')
+    // a draw: never the last while the pool has another, each of the others as likely; one entry, that one
+    const pool = ['shy', 'smile', 'angry', 'sad'], rnd = seeded(5), seen: Record<string, number> = {}
+    let last: string | null = null
+    for (let k = 0; k < 40000; k++) {
+      const id = reactionDraw(pool, last, rnd)
+      assert.ok(pool.includes(id) && id !== last)
+      seen[`${last}>${id}`] = (seen[`${last}>${id}`] ?? 0) + 1
+      last = id
+    }
+    for (const a of pool) for (const b of pool) if (a !== b) assert.ok(Math.abs(seen[`${a}>${b}`] / 40000 - 1 / 12) < 0.01, `${a}>${b}`)
+    assert.equal(reactionDraw(['shy'], 'shy', rnd), 'shy')
+    assert.ok(['shy', 'smile'].includes(reactionDraw(['shy', 'smile'], 'gone', rnd)))
+    assert.equal(reactionDraw(['shy', 'smile'], 'shy', () => 0.999999), 'smile')
+    // the same seed, the same draws
+    const draws = (seed: number) => { const r = seeded(seed); let l: string | null = null; return Array.from({ length: 12 }, () => (l = reactionDraw(pool, l, r))) }
+    assert.deepEqual(draws(9), draws(9))
+    assert.notDeepEqual(draws(9), draws(10))
   })
 
   it('one face: every frame as stepReaction', () => {
@@ -1013,16 +1045,20 @@ describe('a model without soft parts', () => {
   })
 
   it('a load that goes on from the last (continueMotion) carries the reaction onto cheeks only', () => {
-    const was = bare({ reactFaces: shy(), pressN: 3 })
+    const was = bare({ reactFaces: shy(), pressN: 3, runFace: 'smile' })
     const none = bare()
     none.carryMotion(was)
-    assert.deepEqual([none.reactFaces, none.pressN], [[], 0])
+    assert.deepEqual([none.reactFaces, none.pressN, none.runFace], [[], 0, null])
     const ears = bare({ soft: { shifts: [], turns: [{}] } })
     ears.carryMotion(was)
     assert.deepEqual(ears.reactFaces, [])
-    const cheeks = bare({ soft: { shifts: [{ kind: 'cheek' }] } })
+    const cheeks = bare({ soft: { shifts: [{ kind: 'cheek' }] }, model: { expressions: [{ id: 'shy' }, { id: 'smile' }] } })
     cheeks.carryMotion(was)
-    assert.deepEqual([cheeks.reactFaces, cheeks.pressN], [shy(), 3])
+    assert.deepEqual([cheeks.reactFaces, cheeks.pressN, cheeks.runFace], [shy(), 3, 'smile'])
+    // the run's drawn face goes on only where the new model has it
+    const other = bare({ soft: { shifts: [{ kind: 'cheek' }] }, model: { expressions: [{ id: 'shy' }] } })
+    other.carryMotion(was)
+    assert.equal(other.runFace, null)
   })
 })
 

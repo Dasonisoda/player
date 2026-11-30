@@ -987,6 +987,72 @@
     } finally { twin.remove() }
   }
 
+  /** the touch reaction's pool (expressions): nine runs of taps 3 s apart, the third run two taps; at each run the
+   *  expression on top as touchReactionShown says, with partsSeed 5 twice and 6 once; a pool of ids the model does not
+   *  have; and a pool of one, frame by frame against that one as the `expression` */
+  window.runReactDraws = async (id) => {
+    const m = bare(await json(id)), { cheeks } = shiftsOf(m), quiet = cheeks.map((q) => ({ ...q, press: 0, squish: 0 })), c = cheeks[0].center
+    const pool = m.expressions.map((e) => e.id).filter((e) => e !== 'shy').slice(0, 3).concat('shy', 'gone')
+    const play = async (seed, react) => {
+      const p = new Player(canvas, { autoplay: false, followPointer: false, idle: false, partsSeed: seed })
+      await p.load(await filesOf(id, { ...m, rig: { ...m.rig, parts: quiet } }))
+      p.resize(); p.touchReaction = react
+      return p
+    }
+    const downs = [15, 195, 375, 395, 555, 735, 915, 1095, 1275, 1455]
+    const run = async (seed, react, shots) => {
+      const p = await play(seed, react), base = p.getPose(), tops = [], seen = []
+      for (let n = 0; n < (shots ? 480 : 1500); n++) {
+        if (downs.includes(n)) p.touch('down', c[0], c[1])
+        if (downs.includes(n - 6)) p.touch('up', c[0], c[1])
+        p.renderPose(base, 1 / 60)
+        if (downs.includes(n - 12)) tops.push(p.touchReactionShown?.expression ?? null)
+        if (shots && n % 10 === 5) seen.push(pixels())
+      }
+      p.dispose()
+      return shots ? seen : tops
+    }
+    const react = { expression: 'shy', weight: 0.8, tap: 1.2, expressions: pool }
+    const one = await run(5, { ...react, expression: '', expressions: [pool[0]] }, true), same = await run(5, { ...react, expression: pool[0], expressions: undefined }, true)
+    return { pool, a: await run(5, react), b: await run(5, react), other: await run(6, react), gone: await run(5, { ...react, expressions: ['gone', ''] }),
+      one: one.map((d, i) => differ(d, same[i])), shown: same.map((d, i) => differ(d, same[0])) }
+  }
+
+  /** the pool changed during a run (a character with keyforms): a new list mid-run, then a retune (setTuning turn), then
+   *  a second tap within the gap; the run keeps the face it drew through all three. The next run draws from the new
+   *  list; a run with an empty list shows the expression, and the run after it draws another from a list that has it */
+  window.runReactChanges = async (id) => {
+    const m = bare(await json(id)), { cheeks } = shiftsOf(m), quiet = cheeks.map((q) => ({ ...q, press: 0, squish: 0 })), c = cheeks[0].center
+    const p = new Player(canvas, { autoplay: false, followPointer: false, idle: false, partsSeed: 5 })
+    await p.load(await filesOf(id, { ...m, rig: { ...m.rig, parts: quiet } }))
+    p.resize()
+    const all = m.expressions.map((e) => e.id), base = p.getPose(), top = () => p.touchReactionShown?.expression ?? null
+    p.touchReaction = { expression: 'shy', weight: 0.8, tap: 1.2, expressions: all }
+    const pup = p.puppet, retune = pup.retune
+    let retunes = 0
+    pup.retune = function () { retunes++; return retune.call(this) }
+    const out = { all, kf: !!pup.kfFile }
+    let other = null, again = null
+    try {
+      for (let n = 0; n < 900; n++) {
+        for (const at of [15, 60, 300, 500, 700]) { if (n === at) p.touch('down', c[0], c[1]); if (n === at + 6) p.touch('up', c[0], c[1]) }
+        if (n === 30) { out.first = top(); other = all.find((e) => e !== out.first && e !== 'shy'); p.touchReaction = { ...p.touchReaction, expressions: [other] } }
+        if (n === 40) p.setTuning({ turn: 1.2 })
+        if (n === 450) p.touchReaction = { ...p.touchReaction, expressions: [] }
+        if (n === 650) { again = all.find((e) => e !== 'shy'); p.touchReaction = { ...p.touchReaction, expressions: ['shy', again] } }
+        p.renderPose(base, 1 / 60)
+        if (n === 36) out.newList = top()
+        if (n === 60) out.pressN = pup.pressN
+        if (n === 72) out.second = top()
+        if (n === 312) out.next = [top(), other]
+        if (n === 512) out.empty = top()
+        if (n === 712) out.after = [top(), again]
+      }
+    } finally { pup.retune = retune; p.dispose() }
+    out.retunes = retunes
+    return out
+  }
+
   /** partsSeed: two loads of a model with twitching ears, the same seed, the same frames; another seed, other frames */
   window.runPartsSeed = async (id) => {
     const m = bare(await json(id)), parts = earsOf(m).map((e) => ({ ...e, twitch_every: [1, 2] }))

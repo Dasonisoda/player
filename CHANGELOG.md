@@ -28,16 +28,17 @@ presses and pulls, and soft masses that sway with the body. A page written for 0
   shows at 0.8 (a model built before the standard ids: its own expression labelled as the standard shy one). Another
   expression, another weight or time, or `null` for none; it does not show while the page shows another expression.
   By gesture (`TouchReaction`, all optional): `poke` from the 3rd quick press of a run, `many` from the 6th, `hold` once
-  a press is held 0.8 s, `gap` the seconds that keep a run going (2). A new expression comes in full before the last one
-  goes, so no frame shows the neutral face between them; `player.touchReactionShown` says which one shows. A page that
-  sets none of these sees every frame as before, as long as it does not change the expression while one shows: that
-  now gives way to the new one without the neutral face, where it used to start again from nothing.
+  a press is held 0.8 s, `gap` the seconds that keep a run going (2); `expressions`, a list each run draws its own
+  from at random, never the one the run before showed while there is another. A new expression comes in full before
+  the last one goes, so no frame shows the neutral face between them; `player.touchReactionShown` says which one shows.
+  A page that sets none of these sees every frame as before, as long as it does not change the expression while one
+  shows: that now gives way to the new one without the neutral face, where it used to start again from nothing.
 - **Feel settings** `parts` (all of them) and `partsEar`, `partsCheek`, `partsMass` (each kind on top of it), through
   `setTuning`: 0 turns them off and the picture is as without them; each setting counts up to 2, and a kind moves at
   most twice as far as the model's.
   `player.model.parts` lists the parts a model has, so a page offers the settings only where they do something.
-- **`partsSeed`** (an option, and `player.partsSeed` for the next load): the ears twitch at the same moments on every
-  run, for tests and recordings.
+- **`partsSeed`** (an option, and `player.partsSeed` for the next load): the ears twitch at the same moments and a
+  touch reaction's `expressions` draw the same on every run, for tests and recordings.
 - **Format 4.3**: `rig.parts` and `tuning.parts`, `parts_ear`, `parts_cheek`, `parts_mass` in the schema (in a v3 file,
   `partsEar`, `partsCheek`, `partsMass`). Readers up to 0.6.1 ignore them and draw the same picture, the parts still.
 - `@livliv-dev/player/runtime`: `readParts`, `partsGain` and `PART_KINDS` with their types; on `Puppet`, `parts`,

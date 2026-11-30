@@ -359,6 +359,26 @@ try {
   }
   {
     const id = ids.find((i) => i === 'k01') ?? ids[0]
+    const r = await page.evaluate((a) => window.runReactDraws(a), id)
+    // one draw a run (the 3rd run's second tap, at 395, keeps its face): never the run before's, always one the model has
+    const runs = (t) => t.filter((_, i) => i !== 3), has = r.pool.filter((e) => e !== 'gone')
+    const fair = (t) => t.length === 10 && t[3] === t[2] && runs(t).every((e, i, a) => has.includes(e) && (i === 0 || e !== a[i - 1])) && new Set(t).size >= 3
+    const ok = fair(r.a) && fair(r.other) && r.a.join() === r.b.join() && r.a.join() !== r.other.join() && r.gone.every((e) => e === 'shy')
+      && r.one.every((n) => n === 0) && r.shown.some((n) => n > 0)
+    if (!ok) failed++
+    console.log(`${ok ? 'ok  ' : 'FAIL'} the touch reaction's pool (${id}, ${r.pool.join(' ')}): nine runs drew ${r.a.join(' ')} with partsSeed 5, the same again (${r.a.join() === r.b.join()}), ${r.other.join(' ')} with 6; a pool the model has none of shows the expression (${[...new Set(r.gone)].join(' ')}); a pool of one against it as the expression, 8 s: ${Math.max(...r.one)} px apart (the reaction itself up to ${Math.max(...r.shown)} px)`)
+  }
+  {
+    const id = ids.find((i) => i === 'd03ft') ?? ids[0]
+    const r = await page.evaluate((a) => window.runReactChanges(a), id)
+    // the retune counts the presses from 1 again (pressN 1 at the second tap): the run is told by the times
+    const ok = r.kf && r.retunes === 1 && r.all.includes(r.first) && r.newList === r.first && r.second === r.first && r.pressN === 1
+      && r.next[0] === r.next[1] && r.empty === 'shy' && r.after[0] === r.after[1]
+    if (!ok) failed++
+    console.log(`${ok ? 'ok  ' : 'FAIL'} the touch reaction's pool changed during a run (${id}): drew ${r.first}, kept with a new list (${r.newList}) and through a retune and a second tap (${r.second}, ${r.retunes} retune); the next run ${r.next[0]} from [${r.next[1]}]; an empty list ${r.empty}; then from [shy, ${r.after[1]}] ${r.after[0]}`)
+  }
+  {
+    const id = ids.find((i) => i === 'k01') ?? ids[0]
     const r = await page.evaluate((a) => window.runPartsSeed(a), id)
     const ok = r.same.every((n) => n === 0) && r.other.some((n) => n > 0) && r.moved.some((n) => n > 0)
     if (!ok) failed++

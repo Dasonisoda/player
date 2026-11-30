@@ -22,7 +22,7 @@ import { CROUCH_CAM, FB_ANKLE, FB_ANKLE_BAND, FB_CAM_SWAY, FB_GAIN, FB_HEM_C, FB
   FB_HIP_BACK, FB_HIP_C, FB_HIP_IDLE, FB_HIP_K, FB_HIP_REACH, FB_HIP_SLIDE, FB_HIP_TILT, FB_SHOULDER_ANSWER, FB_WAIST,
   fitBox, fullBody, type BodyAnchors, type Fit, type FullBody } from './fullbody'
 import { BLINK_HOLD, PARAM_RANGES, blinkOpen, blinkOver, defaultParams, eyeFade, smooth, type Params } from './params'
-import { DENT_R, REACT_GAP, SoftRig, TAKE, dentNorm, fieldOf, foldCap, latticeBox, meshSlope, moveVertices, partsGains, partsOn, reactionIds, reactionOn, reactionPick, reactionRun, readParts, seeded, softRandom, stepReactions, vertexData, withinBudget, type PartDef, type ReactFace, type ReactionIds, type TouchReaction } from './parts'
+import { DENT_R, REACT_GAP, REACT_POOL_MAX, REACT_SEED, SoftRig, TAKE, dentNorm, fieldOf, foldCap, latticeBox, meshSlope, moveVertices, partsGains, partsOn, reactionDraw, reactionGoesOn, reactionIds, reactionOn, reactionPick, reactionRun, readParts, seeded, softRandom, stepReactions, vertexData, withinBudget, type PartDef, type ReactFace, type ReactionIds, type TouchReaction } from './parts'
 
 export { BLINK_HOLD, PARAM_RANGES, blinkOpen, blinkOver, defaultParams, eyeFade, smooth, type Params }
 
@@ -669,18 +669,25 @@ export class Puppet {
   /** the soft parts in motion (rig.parts), or null: none this player plays
    *  @internal */
   soft: SoftRig | null = null
-  /** A seed for the soft parts' twitches, which each load starts from: the same twitches at the same moments on every
-   *  run, for tests and recordings (any number, taken as a 32-bit whole one). null: from the platform's random bytes.
+  /** A seed for the soft parts' twitches and the touch reaction's draws, which each load starts from: the same twitches
+   *  at the same moments and the same draws on every run, for tests and recordings (any number, taken as a 32-bit whole
+   *  one). null: from the platform's random bytes.
    *  Never from Math.random, which the idle motion draws its blinks and glances from. Not a secret's randomness */
   partsSeed: number | null = null
   /** what a cheek held shows (touch): an expression (an id of the model's; 'shy' also finds a model's own expression
    *  labelled as the standard shy one) at a weight, from the press until `tap` s after the pointer lets go, and by
-   *  gesture others (poke, many, hold: TouchReaction); null: none. It does not show while the page shows another
-   *  expression */
+   *  gesture others (poke, many, hold: TouchReaction), or each run one drawn from `expressions`; null: none. It does
+   *  not show while the page shows another expression */
   touchReaction: TouchReaction | null = { expression: 'shy', weight: 0.8, tap: 1.2 }
   /** the touch reaction's faces as shown, newest last (stepReactions), and the run of presses the last one was in */
   private reactFaces: ReactFace[] = []
   private pressN = 0
+  /** the expression the run drew from the touch reaction's pool (reactionDraw; null: none drawn), the one it showed by
+   *  its own at its first press (drawn or the tap's: the next run draws another), and the numbers it draws with, from
+   *  partsSeed at each load */
+  private runFace: string | null = null
+  private ownFace: string | null = null
+  private reactRandom: (() => number) | null = null
   /** the touch reaction as this model plays it, kept while its fields read the same */
   private reactIds: { key: string; ids: ReactionIds | null } = { key: '', ids: null }
   /** set by a player while the page shows the smile as an expression of its choosing (not the idle's or a tracked one):
@@ -878,6 +885,9 @@ export class Puppet {
     // the touch reaction goes on only onto a model with cheeks (another shows none: what it showed goes at once)
     const cheeks = !!this.soft?.shifts.some((R) => R.kind === 'cheek')
     this.reactFaces = cheeks ? b.reactFaces.map((f) => ({ ...f })) : []; this.pressN = cheeks ? b.pressN : 0
+    // the run's drawn face goes on where this model has it
+    this.runFace = cheeks && b.runFace !== null && this.model?.expressions?.some((e) => e.id === b.runFace) ? b.runFace : null
+    this.ownFace = cheeks ? b.ownFace : null
     this.pv.roll = NaN
   }
 
@@ -967,6 +977,7 @@ export class Puppet {
   private buildSoft(model: ModelDef): SoftRig | null {
     for (const L of this.layers) L.inParts = undefined
     this.reactIds = { key: '', ids: null }  // the reaction's expressions are looked up again in this model
+    this.runFace = null; this.ownFace = null; this.reactRandom = null
     const warn = (why: string) => console.warn(`LivLiv: ${why}`)
     const parts = readParts(model, warn)
     if (!parts.length) return null
@@ -976,7 +987,9 @@ export class Puppet {
     // the face's middle across, which a cheek is pushed toward: between the eyes; with one eye, the face's box's middle
     const A = model.anchors, eyes = A.eyes ?? []
     const midX = eyes.length >= 2 ? eyes.reduce((n, e) => n + (e[0] + e[2]) / 2, 0) / eyes.length : A.face ? (A.face[0] + A.face[2]) / 2 : A.head.cx
-    const rig = new SoftRig(kept.map((k) => k.p), A.head.cx, this.time, typeof this.partsSeed === 'number' && Number.isFinite(this.partsSeed) ? seeded(this.partsSeed) : softRandom(), kept.map((k) => k.field), midX)
+    const seed = typeof this.partsSeed === 'number' && Number.isFinite(this.partsSeed) ? this.partsSeed : null
+    const rig = new SoftRig(kept.map((k) => k.p), A.head.cx, this.time, seed !== null ? seeded(seed) : softRandom(), kept.map((k) => k.field), midX)
+    this.reactRandom = seed !== null ? seeded(seed ^ REACT_SEED) : softRandom()
     for (const L of this.layers) {
       const [lx0, ly0, lx1, ly1] = latticeBox(L.def, cell), sets: NonNullable<GLLayer['inParts']> = []
       rig.runs.forEach((R, k) => {
@@ -2092,19 +2105,21 @@ export class Puppet {
     if (!r || typeof r !== 'object' || !this.model) return null
     const f = (v: unknown) => (v && typeof v === 'object' ? v as Record<string, unknown> : {})
     const p = f(r.poke), m = f(r.many), h = f(r.hold)
-    const key = [r.expression, p.expression, p.from, m.expression, m.from, h.expression, h.after, r.gap].map((v) => `${typeof v}:${String(v)}`).join('|')
+    const pool = Array.isArray(r.expressions) ? r.expressions.slice(0, REACT_POOL_MAX).map((v) => (typeof v === 'string' ? v : null)) : null
+    const key = JSON.stringify([...[r.expression, p.expression, p.from, m.expression, m.from, h.expression, h.after, r.gap].map((v) => [typeof v, String(v)]), pool])
     if (key !== this.reactIds.key) this.reactIds = { key, ids: reactionIds(this.model.expressions, r) }
     return this.reactIds.ids
   }
-  /** the touch reaction, a frame: the expression the run of presses picks (reactionPick), and the faces eased toward it
-   *  (stepReactions): a new one comes in full over the last before that one goes */
+  /** the touch reaction, a frame: the expression the run of presses picks (reactionPick, the run's drawn one in place of
+   *  the tap's), and the faces eased toward it (stepReactions): a new one comes in full over the last before that one
+   *  goes */
   private stepReaction(dt: number) {
     if (!this.soft) { this.reactFaces = []; return }  // (a model without soft parts: no reaction, and none of this)
     const S = this.soft, ids = this.touchIds()
     // the cheeks off, or a reaction with nothing this model shows: none at once (a frame as without them)
-    if (!S || !(partsGains(this.tuning).cheek > 0) || (ids && !ids.tap && !ids.poke && !ids.many && !ids.hold)) { this.reactFaces = []; return }
+    if (!S || !(partsGains(this.tuning).cheek > 0) || (ids && !ids.tap && !ids.pool.length && this.runFace === null && !ids.poke && !ids.many && !ids.hold)) { this.reactFaces = []; return }
     const held = !!S.held, t = S.touchT
-    const id = ids ? reactionPick(ids, this.pressN, t, held, this.time) : null
+    const id = ids ? reactionPick(ids, this.pressN, t, held, this.time, this.runFace) : null
     const other = this.smileChosen || Object.entries(this.expr).some(([k, v]) => k !== id && v > 0.01)
     const on = id !== null ? reactionOn(this.time, t, held, this.touchReaction, other) : 0
     this.reactFaces = stepReactions(this.reactFaces, id, on, dt)
@@ -2136,7 +2151,14 @@ export class Puppet {
         if (w > most) { most = w; best = R }
       }
       if (!best) return false
-      this.pressN = reactionRun(this.pressN, S.touchT, this.time, this.touchIds()?.gap ?? REACT_GAP)
+      const ids = this.touchIds(), gap = ids?.gap ?? REACT_GAP
+      // a new run draws its own expression from the pool, never the one the run before showed (no pool: the tap's). A
+      // run is told by the presses' times, not the count (a retune counts again from 1 and the run goes on)
+      if (!reactionGoesOn(S.touchT, this.time, gap)) {
+        this.runFace = ids?.pool.length ? reactionDraw(ids.pool, this.ownFace, this.reactRandom ??= softRandom()) : null
+        this.ownFace = this.runFace ?? ids?.tap ?? null
+      }
+      this.pressN = reactionRun(this.pressN, S.touchT, this.time, gap)
       S.touchDown(best, [x, y], rest, this.time)
       // how steeply the dent there bends the meshes drawn: the dent is held within what the pull leaves (BEND_MAX)
       const k = S.runs.indexOf(best), D = best.def as { radius: [number, number] }, rp = DENT_R * Math.min(D.radius[0], D.radius[1])

@@ -147,9 +147,10 @@ export class Player extends PlayerBase<ModelInfo> {
   /** What a cheek held shows: an expression of the model's (by id; 'shy' also finds a model's own expression labelled as
    *  the standard shy one) at a weight, from the press until `tap` seconds after the pointer lets go, and, by gesture,
    *  others: `poke` from the 3rd press of a run (presses within `gap`, 2 s, of the last letting go), `many` from the 6th,
-   *  `hold` once a press is held 0.8 s (see TouchReaction). Default { expression: 'shy', weight: 0.8, tap: 1.2 }; null:
-   *  none. It does not show while you show another expression. One expression gives way to the next without a frame of
-   *  the neutral face: the new one comes in full before the old one goes */
+   *  `hold` once a press is held 0.8 s, and `expressions`, a list each run draws its own from at random (see
+   *  TouchReaction). Default { expression: 'shy', weight: 0.8, tap: 1.2 }; null: none. It does not show while you show
+   *  another expression. One expression gives way to the next without a frame of the neutral face: the new one comes in
+   *  full before the old one goes */
   get touchReaction(): TouchReaction | null { return this.puppet.touchReaction }
   set touchReaction(r: TouchReaction | null) { this.puppet.touchReaction = r }
   /** the touch reaction showing now: the expression on top and its weight as shown; null when none does */
