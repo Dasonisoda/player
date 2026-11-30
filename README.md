@@ -42,12 +42,14 @@ player.act('nod')
 That's it, she's on your page. A couple more tricks:
 
 ```js
+// talk: the mouth moves with the sound
 import { createSpeech } from '@livliv-dev/player/voice'
 const speech = createSpeech(player)
-button.onclick = () => { speech.unlock(); speech.say('/hello.mp3') }   // talks, mouth in sync
+button.onclick = () => { speech.unlock(); speech.say('/hello.mp3') }
 
-import { startFaceTracking } from '@livliv-dev/player/tracking'      // needs @mediapipe/tasks-vision
-await startFaceTracking(player)                                        // copies your face from the webcam
+// copy your face from the webcam (needs @mediapipe/tasks-vision)
+import { startFaceTracking } from '@livliv-dev/player/tracking'
+await startFaceTracking(player)
 ```
 
 VRM and PNGTuber characters go through `BodyPlayer`, same API. Expressions, actions, feel settings, recorded poses and
