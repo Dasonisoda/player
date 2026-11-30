@@ -16,7 +16,7 @@ A small WebGL2 player. A few lines of code, and 23 characters to start with.</p>
 
 <p align="center"><b>English</b> · <a href="README.zh-CN.md">中文</a> · <a href="README.ja.md">日本語</a> · <a href="README.vi.md">Tiếng Việt</a></p>
 
-<p align="center"><img src="media/hero.gif" width="720" alt="Lilith, Nana and Mira tilting their heads in turn, their hair swinging"></p>
+<p align="center"><img src="media/demo.gif" alt="Featured characters breathing, blinking, turning their heads and talking" width="720"></p>
 
 <p align="center"><a href="https://livliv-dev.github.io/player/"><b>▶ Try it in your browser</b></a></p>
 

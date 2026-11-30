@@ -16,7 +16,7 @@ Một trình phát WebGL2 nhỏ gọn. Vài dòng code, kèm sẵn 23 nhân vậ
 
 <p align="center"><a href="README.md">English</a> · <a href="README.zh-CN.md">中文</a> · <a href="README.ja.md">日本語</a> · <b>Tiếng Việt</b></p>
 
-<p align="center"><img src="media/hero.gif" width="720" alt="Lilith, Nana và Mira lần lượt nghiêng đầu, tóc đung đưa theo"></p>
+<p align="center"><img src="media/demo.gif" alt="Các nhân vật nổi bật đang thở, chớp mắt, quay đầu và nói chuyện" width="720"></p>
 
 <p align="center"><a href="https://livliv-dev.github.io/player/"><b>▶ Thử ngay trên trình duyệt</b></a></p>
 

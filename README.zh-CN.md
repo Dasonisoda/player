@@ -16,7 +16,7 @@
 
 <p align="center"><a href="README.md">English</a> · <b>中文</b> · <a href="README.ja.md">日本語</a> · <a href="README.vi.md">Tiếng Việt</a></p>
 
-<p align="center"><img src="media/hero.gif" width="720" alt="Lilith、Nana 和 Mira 轮流歪头，头发跟着摆"></p>
+<p align="center"><img src="media/demo.gif" alt="精选角色在呼吸、眨眼、转头、说话" width="720"></p>
 
 <p align="center"><a href="https://livliv-dev.github.io/player/"><b>▶ 在浏览器里试试</b></a></p>
 
