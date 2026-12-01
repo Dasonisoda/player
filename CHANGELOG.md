@@ -1,5 +1,18 @@
 # Changelog
 
+## 0.6.2
+
+A fix. A page written for 0.6 needs no change.
+
+### Fixed
+
+- **`setTuning(player.tuning)` threw with some models.** A model whose file carries settings this player doesn't play
+  (a newer format's, or a writer's own `x-*`), or a setting that isn't a number from 0 up, put them in `player.tuning`
+  as they were, and handing that back to `setTuning`, as a page that saves and restores the settings does
+  (`setTuning({ ...player.tuning, mouth: 1.2 })`), threw a TypeError and changed nothing. `player.tuning` now lists only
+  the feel settings this player plays, each a number from 0 up (anything else stays in the model file, untouched), so
+  handing it back works with any model, after a trip through JSON too.
+
 ## 0.6.1
 
 A fix. A page written for 0.6.0 needs no change.

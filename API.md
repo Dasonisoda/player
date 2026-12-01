@@ -202,6 +202,10 @@ player.setTuning({ turn: undefined })         // back to the model's own
 player.tuning.turn                            // 1 (if the model says nothing)
 ```
 
+A model may bring settings this player does not know (a newer format's, or a writer's own `x-*`): `player.tuning`
+keeps only the feel settings this player plays (each a valid number from 0 up), so `setTuning(player.tuning)`,
+`setTuning({ ...player.tuning, mouth: 1.2 })` and saving/restoring `player.tuning` through JSON work with any model.
+
 | setting | in model.json (format 4) | what it scales |
 |---|---|---|
 | `turn` | `turn` | how far the head turns and tilts, and the body with it |

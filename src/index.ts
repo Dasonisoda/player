@@ -5,7 +5,8 @@
 import type { AnchorName, AttachmentAnchor } from './anchors'
 export type { AnchorName, AttachmentAnchor } from './anchors'
 import { langOf, pickLabel, readModel, type Labels, type ModelMeta } from './runtime/format'
-import { BLINK_HOLD, FORMAT, FORMAT_VERSION, LEGACY_FORMAT, PARAM_RANGES, Puppet, defaultParams, defaultTuning, loadBlob, type KeyformFile, type ModelDef, type Params, type Tuning } from './runtime/puppet'
+import { ownTuning } from './runtime/params'
+import { BLINK_HOLD, FORMAT, FORMAT_VERSION, LEGACY_FORMAT, PARAM_RANGES, Puppet, defaultParams, loadBlob, type KeyformFile, type ModelDef, type Params, type Tuning } from './runtime/puppet'
 import { LivLivError, PlayerBase, aborted, contextGone, readBody, type LivLivErrorCode, type LoadJob, type LoadOptions, type PlayerOptions } from './base'
 import { packageModelJson } from './files'
 import { Mark } from './mark'
@@ -20,7 +21,7 @@ export type { ParameterProfile, ParameterSample, ParameterRule } from './profile
 export type { ActionId, Driver, Fit, Frame, Host, LivLivErrorCode, LoadOptions, LoadProgress, PlaybackPose, PlayerOptions, View } from './base'
 
 /** this package's version */
-export const VERSION = '0.6.1'
+export const VERSION = '0.6.2'
 
 /** where a model comes from: the URL of its model.json, of the folder holding it, or of a .livliv package (relative URLs
  *  resolve against the page); a .livliv package itself (a File or Blob: a ZIP of the folder); or its files: a FileList /
@@ -104,7 +105,7 @@ export class Player extends PlayerBase<ModelInfo> {
   /** @internal */
   protected get feel() { return this.puppet.tuning }
   /** @internal */
-  protected get ownFeel() { return { ...defaultTuning(), ...(this.puppet.model?.tuning || {}) } }
+  protected get ownFeel() { return ownTuning(this.puppet.model) }
   /** @internal */
   protected get blinkHold() { return this.puppet.blinkHandover ? BLINK_HOLD : 0 }
   /** turn, nod, fringe or hairRest changed (the key poses are measured in them): the keyforms are measured again, once,

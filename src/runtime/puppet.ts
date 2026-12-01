@@ -21,9 +21,9 @@ import { LIMITS, coded, latticeOf, readModel, type Labels, type ModelFiles, type
 import { CROUCH_CAM, FB_ANKLE, FB_ANKLE_BAND, FB_CAM_SWAY, FB_GAIN, FB_HEM_C, FB_HEM_K, FB_HEM_LAG, FB_HEM_MAX, FB_HEM_WIND,
   FB_HIP_BACK, FB_HIP_C, FB_HIP_IDLE, FB_HIP_K, FB_HIP_REACH, FB_HIP_SLIDE, FB_HIP_TILT, FB_SHOULDER_ANSWER, FB_WAIST,
   fitBox, fullBody, type BodyAnchors, type Fit, type FullBody } from './fullbody'
-import { BLINK_HOLD, PARAM_RANGES, blinkOpen, blinkOver, defaultParams, eyeFade, smooth, type Params } from './params'
+import { BLINK_HOLD, PARAM_RANGES, blinkOpen, blinkOver, defaultParams, defaultTuning, eyeFade, ownTuning, smooth, type Params, type Tuning } from './params'
 
-export { BLINK_HOLD, PARAM_RANGES, blinkOpen, blinkOver, defaultParams, eyeFade, smooth, type Params }
+export { BLINK_HOLD, PARAM_RANGES, blinkOpen, blinkOver, defaultParams, defaultTuning, eyeFade, smooth, type Params, type Tuning }
 
 export interface LayerDef {
   id: string; name: string; texture: string
@@ -202,22 +202,6 @@ export const defaultRig = (): Rig => ({
   wind: 1, breath: 1, sway: 1, brow: 0.06,
   body: { yaw: 0.35, roll: 0.3, breath: 1, bust: 0 },
 })
-/** user-facing "feel" settings (livliv.ai's feel sliders); 1 = default. nod scales up / down on top of turn. hair is how
- *  freely the hair swings; hairFront (the bangs' springs) and hairBack (long hair's, and the swinging pieces': chains)
- *  each take its place when set, so a model saved with hair alone moves both as before.
- *  blink, expr, mouth: how often the idle motion blinks, how readily face tracking reads a smile, how far face tracking
- *  and live lip sync open the mouth (the player reads these, not the renderer).
- *  gaze: the share of the iris's travel it uses, 0-1. Less shows less of what a far look uncovers in the whites and fixes
- *  none of it; above 1 only shows more, so it stops at 1.
- *  fringe: how far the bangs stand off the face, their depth times this (fringeScale): 0 lies on the face, more only up
- *  to FRINGE_MAX */
-export type Tuning = { turn: number; nod: number; hair: number; blink: number; expr: number; mouth: number; breath: number; hairFront?: number; hairBack?: number; gaze: number; fringe?: number
-  /** the long hair's swing below the shoulders (SWAY), times hairBack: 0 is off (as before 0.6.0), 1 the default */
-  hairSway?: number
-  /** long hair resting on the body (hairRestOf): the share of the head's motion that hair lying on the body below the neck
-   *  gives up to the body's. 0 is as before 0.6.0; unset, the default */
-  hairRest?: number }
-export const defaultTuning = (): Tuning => ({ turn: 1, nod: 1, hair: 1, blink: 1, expr: 1, mouth: 1, breath: 1, gaze: 1 })
 /** the deepest the bangs go when tuning.fringe pulls them out: the usual 0.15 bangs reach 2x; at 0.45 (3x) strands
  *  crossed the eyes on a turn. A layer drawn deeper keeps its own depth */
 export const FRINGE_MAX = 0.3
@@ -893,7 +877,7 @@ export class Puppet {
         }
       }
     }
-    this.tuning = { ...defaultTuning(), ...(model.tuning || {}) }
+    this.tuning = ownTuning(model)
     // the chest spring (rig.body.bust) is off for every model, as on livliv.ai: a value saved in a model is not applied.
     // Breathing stays, with the chest lift every other figure has
     this.rig = { ...defaultRig(), ...(model.rig || {}), hair: { ...defaultRig().hair, ...(model.rig?.hair || {}) },

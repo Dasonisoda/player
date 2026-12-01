@@ -42,3 +42,39 @@ export const blinkOpen = (t: number, hold = 0) => {
 }
 /** whether a blink that began `t` s ago is over */
 export const blinkOver = (t: number, hold = 0) => t / 0.075 >= 2.6 + hold / 0.075
+
+/** user-facing "feel" settings (livliv.ai's feel sliders); 1 = default. nod scales up / down on top of turn. hair is how
+ *  freely the hair swings; hairFront (the bangs' springs) and hairBack (long hair's, and the swinging pieces': chains)
+ *  each take its place when set, so a model saved with hair alone moves both as before.
+ *  blink, expr, mouth: how often the idle motion blinks, how readily face tracking reads a smile, how far face tracking
+ *  and live lip sync open the mouth (the player reads these, not the renderer).
+ *  gaze: the share of the iris's travel it uses, 0-1. Less shows less of what a far look uncovers in the whites and fixes
+ *  none of it; above 1 only shows more, so it stops at 1.
+ *  fringe: how far the bangs stand off the face, their depth times this (fringeScale): 0 lies on the face, more only up
+ *  to FRINGE_MAX */
+export type Tuning = {
+  turn: number; nod: number; hair: number; blink: number; expr: number; mouth: number; breath: number
+  hairFront?: number; hairBack?: number; gaze: number; fringe?: number
+  /** the long hair's swing below the shoulders (SWAY), times hairBack: 0 is off (as before 0.6.0), 1 the default */
+  hairSway?: number
+  /** long hair resting on the body (hairRestOf): the share of the head's motion that hair lying on the body below the neck
+   *  gives up to the body's. 0 is as before 0.6.0; unset, the default */
+  hairRest?: number
+}
+export const defaultTuning = (): Tuning => ({ turn: 1, nod: 1, hair: 1, blink: 1, expr: 1, mouth: 1, breath: 1, gaze: 1 })
+/** every feel setting's name this player knows (Tuning's keys)
+ *  @internal */
+export const TUNING_KEYS: readonly (keyof Tuning)[] = ['turn', 'nod', 'hair', 'hairFront', 'hairBack', 'hairSway', 'hairRest', 'blink', 'expr', 'mouth', 'breath', 'gaze', 'fringe']
+/** a model's own feel settings, as this player plays them: only the keys it knows and valid finite values from 0 up
+ *  (unknown keys from newer formats or writer `x-*` extensions stay on the model file and do not leak into player.tuning)
+ *  @internal */
+export function ownTuning(m: { tuning?: Partial<Tuning> } | null | undefined): Tuning {
+  const t = defaultTuning()
+  const src = m?.tuning as Record<string, unknown> | undefined
+  if (!src) return t
+  for (const k of TUNING_KEYS) {
+    const v = src[k]
+    if (typeof v === 'number' && Number.isFinite(v) && v >= 0) t[k] = v
+  }
+  return t
+}

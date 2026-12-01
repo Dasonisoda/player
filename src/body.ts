@@ -6,8 +6,8 @@
 import { projectedAnchor, type AnchorName, type AttachmentAnchor } from './anchors'
 export type { AnchorName, AttachmentAnchor } from './anchors'
 import { pickLabel, type Labels } from './runtime/format'
-import { defaultParams, type Params } from './runtime/params'
-import { LivLivError, PlayerBase, aborted, contextGone, defaultFeel, readBody, type LoadJob, type LoadOptions, type PlayerOptions } from './base'
+import { defaultParams, defaultTuning, type Params } from './runtime/params'
+import { LivLivError, PlayerBase, aborted, contextGone, readBody, type LoadJob, type LoadOptions, type PlayerOptions } from './base'
 import type { Seen } from './follow'
 import { claimCanvas } from './release'
 
@@ -76,7 +76,7 @@ export class BodyPlayer extends PlayerBase<BodyInfo> {
   private pose: Pose
   private time = 0
   /** a body character's file has no feel settings: they start at 1 */
-  private own = defaultFeel()
+  private own = defaultTuning()
 
   constructor(canvas: HTMLCanvasElement, body: Body, options: BodyPlayerOptions = {}) {
     claimCanvas(canvas)
@@ -99,7 +99,7 @@ export class BodyPlayer extends PlayerBase<BodyInfo> {
   /** @internal */
   protected get feel() { return this.own }
   /** @internal */
-  protected get ownFeel() { return defaultFeel() }
+  protected get ownFeel() { return defaultTuning() }
 
   /** the body's head in the terms the idle's pointAt reads a puppet in (its canvas shares as clip space)
    *  @internal */
@@ -127,7 +127,7 @@ export class BodyPlayer extends PlayerBase<BodyInfo> {
       this.info = { name: got.name, format: this.body.format, meta: got.meta ?? null,
         expressions: ex.map((e) => ({ id: e.id, label: pickLabel(e.labels, this.lang, e.label || e.id), labels: e.labels })) }
       const go = !!options.continueMotion, ids = new Set(this.info.expressions.map((e) => e.id))
-      this.neutral(go, (id) => ids.has(id)); this.own = defaultFeel()
+      this.neutral(go, (id) => ids.has(id)); this.own = defaultTuning()
       if (go) { for (const k of Object.keys(this.pose.expr)) if (!ids.has(k)) delete this.pose.expr[k] } else this.pose.expr = {}
       if (!this.playing) this.resize()
       return this.info

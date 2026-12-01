@@ -7,8 +7,7 @@
 // stays until you change it, and turning a driver off leaves no trace.
 import { ActionPlayer, type ActionId as AnyAction } from './runtime/actions'
 import { uiLang } from './runtime/format'
-import { PARAM_RANGES, defaultParams, type Params } from './runtime/params'
-import type { Tuning } from './runtime/puppet'
+import { PARAM_RANGES, TUNING_KEYS, defaultParams, defaultTuning, type Params, type Tuning } from './runtime/params'
 import { factor } from './feel'
 import { LivLivError } from './errors'
 import { Idle, type Seen } from './follow'
@@ -182,11 +181,6 @@ function inRange(P: Params) {
   }
 }
 const finite = (v: unknown, fallback: number) => (typeof v === 'number' && Number.isFinite(v) ? v : fallback)
-/** every feel setting at its default: what a character that says nothing plays with
- *  @internal */
-export const defaultFeel = (): Tuning => ({ turn: 1, nod: 1, hair: 1, blink: 1, expr: 1, mouth: 1, breath: 1, gaze: 1 })
-/** every feel setting's name (Tuning's keys) */
-const FEEL_KEYS: readonly string[] = ['turn', 'nod', 'hair', 'hairFront', 'hairBack', 'hairSway', 'hairRest', 'blink', 'expr', 'mouth', 'breath', 'gaze', 'fringe']
 const FITS: readonly Fit[] = ['frame', 'whole', 'knee']
 /** the deepest a recorded pose may crouch or dip a full-body character (a share of its frame's height): live ones reach
  *  about 0.07, and a whole frame's height would fold the legs past the feet */
@@ -344,19 +338,19 @@ export abstract class PlayerBase<Info extends { expressions: { id: string }[] }>
    *  up, throws a TypeError and changes nothing. A load starts again from the new character's own settings. On a
    *  BodyPlayer, blink, expr and mouth count (the rest are kept, for tuning to read back) */
   setTuning(changes: Partial<Record<keyof Tuning, number | null | undefined>>): void {
-    if (!changes || typeof changes !== 'object') throw new TypeError('LivLiv: setTuning takes an object of feel settings')
+    if (!changes || typeof changes !== 'object' || Array.isArray(changes)) throw new TypeError('LivLiv: setTuning takes an object of feel settings')
     const entries = Object.entries(changes)
     for (const [k, v] of entries) {
-      if (!FEEL_KEYS.includes(k)) throw new TypeError(`LivLiv: setTuning: "${k}" is not a feel setting (${FEEL_KEYS.join(', ')})`)
+      if (!(TUNING_KEYS as readonly string[]).includes(k)) throw new TypeError(`LivLiv: setTuning: "${k}" is not a feel setting (${TUNING_KEYS.join(', ')})`)
       if (v != null && !(typeof v === 'number' && Number.isFinite(v) && v >= 0)) throw new TypeError(`LivLiv: setTuning: ${k} must be a number from 0 up, not ${String(v)}`)
     }
     const T = this.feel as unknown as Record<string, number | undefined>, own = this.ownFeel as Record<string, number | undefined>
-    const changed: string[] = [], blinkWas = factor(T.blink)
+    const changed: string[] = [], blinkWas = factor(T.blink), defs = defaultTuning()
     for (const [k, v] of entries) {
       const before = T[k]
       if (v != null) T[k] = Math.min(10, v)
       else if (own[k] !== undefined) T[k] = own[k]
-      else if (k in defaultFeel()) T[k] = 1
+      else if (k in defs) T[k] = 1
       else delete T[k]
       if (!Object.is(before, T[k])) changed.push(k)
     }

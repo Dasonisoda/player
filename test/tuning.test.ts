@@ -4,6 +4,7 @@
 import assert from 'node:assert/strict'
 import { describe, it, type TestContext } from 'node:test'
 import { BodyPlayer, type Body, type Host, type Tuning } from '../src/body'
+import { ownTuning } from '../src/runtime/params'
 import { factor } from '../src/feel'
 import { FaceTracker } from '../src/runtime/tracking'
 import { VoiceMeter } from '../src/runtime/voice'
@@ -143,6 +144,35 @@ describe('feel settings the player reads', () => {
     let first = -1
     for (let i = 0; i < 6 * 60; i++) { frame(); if (n && first < 0) first = i / 60 }
     assert.ok(first >= 0 && first < 2, `the first blink after the change came ${first} s later`)
+    p.dispose()
+  })
+
+  it('ownTuning keeps only known valid feel settings, so setTuning(player.tuning) and JSON round-trips always work', async (t) => {
+    page(t)
+    const cleaned = ownTuning({
+      tuning: {
+        turn: 1.5, mouth: 0.8, gaze: 0.7, hairFront: 0.5,
+        'x-mine': { nested: [1, 2] }, parts: 1.2, parts_ear: 1.5, partsEar: 2,
+        nod: -1, fringe: 'a writer\'s slip', blink: NaN,
+      } as unknown as Partial<Tuning>,
+    })
+    assert.deepEqual(cleaned, { ...defaults, turn: 1.5, mouth: 0.8, gaze: 0.7, hairFront: 0.5 })
+    assert.equal('x-mine' in cleaned, false)
+    assert.equal('parts' in cleaned, false)
+    assert.equal('parts_ear' in cleaned, false)
+    const p = new BodyPlayer(canvas(), body(), { autoplay: false })
+    await p.load(new Map([['m', new Blob(['x'])]]))
+    // saving and restoring through JSON always succeeds
+    p.setTuning(cleaned)
+    p.setTuning(JSON.parse(JSON.stringify(p.tuning)))
+    p.setTuning({ ...p.tuning, mouth: 1.2 })
+    assert.equal(p.tuning.mouth, 1.2)
+    // unknown keys and bad values still throw and change nothing
+    const was = { ...p.tuning }
+    for (const bad of [{ 'x-mine': 'other' }, { parts_ear: 2 }, { parts: 0 }, { mouth: 1, nope: 1 }, { gaze: -1 }]) {
+      assert.throws(() => p.setTuning(bad as never), TypeError, JSON.stringify(bad))
+      assert.deepEqual({ ...p.tuning }, was, `${JSON.stringify(bad)} changed nothing`)
+    }
     p.dispose()
   })
 
