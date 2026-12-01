@@ -36,6 +36,10 @@ export interface PlayerOptions {
   renderWhenHidden?: boolean
   /** the language expression names are picked in (`expressions[].label`; a BCP 47 tag, default the browser's) */
   lang?: string
+  /** LivLiv models: a seed for the soft parts' twitches and the touch reaction's draws (`expressions`), so every load
+   *  twitches at the same moments and draws the same (tests, recordings); missing or null, they come at random. The idle
+   *  motion's own randomness is not this */
+  partsSeed?: number | null
 }
 
 /** what the canvas shows of a full-body character: 'frame' its head and chest, as a half-body character fills the
@@ -181,6 +185,16 @@ function inRange(P: Params) {
   }
 }
 const finite = (v: unknown, fallback: number) => (typeof v === 'number' && Number.isFinite(v) ? v : fallback)
+/** What a renderer tells the frame loop each frame: whether a pointer holds a soft part of its character (the idle's
+ *  small moves pause meanwhile), and whether the page shows the smile as an expression of its own (a touch reaction
+ *  does not show over it). Kept off the class, in a map of this module's own, so that no name of it can meet a name a
+ *  subclass of Player or BodyPlayer has; a player without one is as before
+ *  @internal */
+export interface FrameHooks { holding(): boolean; chosen(smile: boolean): void }
+const hooks = new WeakMap<object, FrameHooks>()
+/** a renderer's frame hooks (Player sets its own)
+ *  @internal */
+export function setFrameHooks(player: object, h: FrameHooks) { hooks.set(player, h) }
 const FITS: readonly Fit[] = ['frame', 'whole', 'knee']
 /** the deepest a recorded pose may crouch or dip a full-body character (a share of its frame's height): live ones reach
  *  about 0.07, and a whole frame's height would fold the legs past the feet */
@@ -335,8 +349,10 @@ export abstract class PlayerBase<Info extends { expressions: { id: string }[] }>
    *  a factor from 0 to 10, as in a model file (above 10 counts as 10); `undefined` or `null` puts one back to the
    *  character's own. The next
    *  frame shows them (on a paused player, call resize()). A name that is no setting, or a value that is no number from 0
-   *  up, throws a TypeError and changes nothing. A load starts again from the new character's own settings. On a
-   *  BodyPlayer, blink, expr and mouth count (the rest are kept, for tuning to read back) */
+   *  up, throws a TypeError and changes nothing, except a name `tuning` holds handed back with the value it has there
+   *  (`setTuning({ ...player.tuning, mouth: 1.2 })` with a model that brings settings of its own): that one is left as it
+   *  is. A load starts again from the new character's own settings. On a BodyPlayer, blink, expr and mouth count (the
+   *  rest are kept, for tuning to read back) */
   setTuning(changes: Partial<Record<keyof Tuning, number | null | undefined>>): void {
     if (!changes || typeof changes !== 'object' || Array.isArray(changes)) throw new TypeError('LivLiv: setTuning takes an object of feel settings')
     const entries = Object.entries(changes)
@@ -589,7 +605,7 @@ export abstract class PlayerBase<Info extends { expressions: { id: string }[] }>
     }
     else if (!this.idle) this.idleGap = true
     if (this.idle) {
-      this.idler.apply(P, t, dt, { busy: A.busy || this.was.mouth > 0.05, tracked: this.was.tracked,
+      this.idler.apply(P, t, dt, { busy: A.busy || this.was.mouth > 0.05, tracked: this.was.tracked, hold: hooks.get(this)?.holding() ?? false,
         faceFree: !this.smile && !Object.values(E).some((v) => v > 0.02) })
     }
     Object.assign(f, { dt, time: t, tracked: false, talk: 0, grounded: this.grounded })
@@ -601,6 +617,7 @@ export abstract class PlayerBase<Info extends { expressions: { id: string }[] }>
     const body = Number.isFinite(this.bodyMotion) ? clamp(this.bodyMotion, 0, 1) : 1
     P.bodyX *= body; P.bodyZ *= body
     if (this.smile) P.smile = Math.max(P.smile, this.smile)
+    hooks.get(this)?.chosen(this.smile > 0.02)
     if (A.awayW) for (const [k, v] of Object.entries(A.awayPose(t)) as [keyof Params, number][]) P[k] += (v - P[k]) * A.awayW
     inRange(P)
     Object.assign(P, this.parameterFilter.apply(P, dt))

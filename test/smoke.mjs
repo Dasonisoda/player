@@ -306,6 +306,100 @@ try {
     console.log(`${ok ? 'ok  ' : 'FAIL'} loaded while its canvas has no size (${id}, ${r.hidden.join(' x ')} then shown): ${r.differs.join('/')} px differ from one loaded where it shows, eyes ahead and aside; WebGL errors ${r.errors.length ? r.errors.join(', ') : 'none'}`)
   }
 
+  // soft parts (see runParts): off in each way the same frames as none, on moving; on a character whose turns come from
+  // keyforms too. And a hostile list of them (see runPartsHostile)
+  for (const id of new Set([ids.find((i) => i === 'k01') ?? ids[0], ids.find((i) => i === 'd03ft') ?? kfId])) {
+    const r = await page.evaluate((a) => window.runParts(a), id)
+    const listed = (l) => JSON.stringify(l)
+    const ok = r.off.every((runs) => runs.every((n) => n === 0)) && r.moves.some((n) => n > 0)
+      && listed(r.parts[0]) === listed([{ id: 'ear_L', kind: 'ear' }, { id: 'ear_R', kind: 'ear' }]) && [1, 2, 3].every((k) => listed(r.parts[k]) === '[]')
+    if (!ok) failed++
+    console.log(`${ok ? 'ok  ' : 'FAIL'} soft parts (${id}): ${r.moves.join('/')} px move with two ears; tuning.parts 0 in the file, setTuning({ parts: 0 }), an unknown kind, ears that need an unknown field and ears that avoid every group differ from none by ${r.off.map((x) => x.join('/')).join(', ')} px; a frame ${r.ms[0]} ms, with the ears ${r.ms[1]} ms${ok ? '' : `: ${JSON.stringify(r.parts)}`}`)
+  }
+  for (const id of new Set([ids.find((i) => i === 'k01') ?? ids[0], ids.find((i) => i === 'd03ft') ?? kfId])) {
+    const r = await page.evaluate((a) => window.runPartsShift(a), id)
+    const listed = (l) => JSON.stringify(l)
+    const ok = r.off.every((runs) => runs.every((n) => n === 0)) && r.moves.some((n) => n > 0)
+      && listed(r.parts[0]) === listed([{ id: 'bag', kind: 'mass' }, { id: 'cheek_L', kind: 'cheek' }, { id: 'cheek_R', kind: 'cheek' }])
+      && listed(r.parts[1]) === listed([{ id: 'cheek_L', kind: 'cheek' }, { id: 'cheek_R', kind: 'cheek' }])
+    if (!ok) failed++
+    console.log(`${ok ? 'ok  ' : 'FAIL'} soft parts that shift (${id}): ${r.moves.join('/')} px move with a two-lobe mass and two cheeks; the mass at parts_mass 0 in the file, setTuning({ partsMass: 0 }), all at parts 0, and only the cheeks, never touched, differ from none by ${r.off.map((x) => x.join('/')).join(', ')} px${ok ? '' : `: ${JSON.stringify(r.parts)}`}`)
+  }
+  {
+    const id = ids.find((i) => i === 'k01') ?? ids[0]
+    const r = await page.evaluate((a) => window.runPartsTouch(a), id)
+    // shots every 1/3 s: held 0.25-1.25 s (shots 0-2 moved), sprung back and the reaction gone by 4 s (the last ones as none)
+    const ok = r.on.slice(0, 3).every((n) => n > 0) && r.on.slice(-3).every((n) => n === 0) && JSON.stringify(r.taken) === '[true,true,false,false,false]'
+      && r.off.every((runs) => runs.every((n) => n === 0)) && r.shy.slice(1, 5).every((n) => n > 0) && r.shy.slice(-2).every((n) => n === 0)
+      && r.drag.slice(0, 3).every((n) => n > 0) && r.drag.slice(-5).every((n) => n === 0)
+      && r.cut[1] > 0 && r.cut.slice(2).every((n) => n === 0) && r.smileWins.every((n) => n === 0) && r.smileReacts.slice(1).some((n) => n > 0)
+    if (!ok) failed++
+    console.log(`${ok ? 'ok  ' : 'FAIL'} a pointer on the cheeks (${id}): pressed, dragged and let go ${r.on.join('/')} px from none (taken, held, after: ${r.taken.slice(0, 3).join('/')}); without the reaction ${r.drag.join('/')} px; a press above the head (${r.taken[3]}), at partsCheek 0 (${r.taken[4]}) and held without the reaction or a dent differ by ${r.off.map((x) => x.join('/')).join(', ')} px; the reaction alone ${r.shy.join('/')} px; partsCheek 0 while held ${r.cut.join('/')} px; held under a smile the page shows ${r.smileWins.join('/')} px; the smile as the reaction ${r.smileReacts.join('/')} px`)
+  }
+  {
+    const id = ids.find((i) => i === 'k01') ?? ids[0]
+    const r = await page.evaluate((a) => window.runReactGestures(a), id)
+    // from the first frame a face is in full until the last before the reaction goes: one in full every frame, and no
+    // frame as near the neutral face as half the least a single face shows (no neutral face between two expressions)
+    const judge = (o, picks, end) => {
+      const start = o.full.findIndex((w) => w === 0.8), win = o.full.slice(start, end)
+      const single = o.d.filter((d, n) => n >= start && n < end && o.faces[n] === 1), floor = Math.min(...single) / 2
+      const swaps = o.faces.filter((k, n) => n >= start && n < end && k > 1).length
+      const ok = start > 0 && win.every((w) => w === 0.8) && o.d.slice(start, end).every((d) => d >= floor) && picks.every(([n, e]) => o.top[n] === e)
+        && o.full.slice(end + 20).every((w) => w === 0) && o.d.slice(end + 20).every((d) => d === 0) && o.taken.filter((t, i) => i % 2 === 0).every(Boolean)
+      return { ok, swaps, least: Math.min(...o.d.slice(start, end)), floor }
+    }
+    // the last press lets go at frame 81 / 75 / 141; the reaction stays 1.2 s (72 frames) after
+    const a = judge(r.taps, [[30, 'shy'], [60, 'shy'], [100, 'angry']], 81 + 72)
+    const b = judge(r.hold, [[40, 'shy'], [61, 'shy'], [62, 'smile'], [140, 'smile']], 75 + 72)
+    const c = judge(r.pokes, [[30, 'shy'], [50, 'shy'], [75, 'angry'], [125, 'angry'], [150, 'sad']], 141 + 72)
+    const ok = r.neutralMoves === 0 && a.ok && b.ok && c.ok && a.swaps > 0 && b.swaps > 0 && c.swaps > 0
+    if (!ok) failed++
+    console.log(`${ok ? 'ok  ' : 'FAIL'} the touch reaction by gesture (${id}): three taps shy, shy, angry; a hold of 1 s shy, then the hold's; six pokes shy, shy, angry x3, sad. Every frame from in full to the end has one face in full and differs from the neutral face by at least ${[a, b, c].map((x) => x.least).join('/')} px (half the least a single face shows: ${[a, b, c].map((x) => Math.round(x.floor)).join('/')}); frames with two faces ${[a, b, c].map((x) => x.swaps).join('/')}; the twins with no reaction ${r.neutralMoves} px apart`)
+  }
+  {
+    const id = ids.find((i) => i === 'k01') ?? ids[0]
+    const r = await page.evaluate((a) => window.runReactDraws(a), id)
+    // one draw a run (the 3rd run's second tap, at 395, keeps its face): never the run before's, always one the model has
+    const runs = (t) => t.filter((_, i) => i !== 3), has = r.pool.filter((e) => e !== 'gone')
+    const fair = (t) => t.length === 10 && t[3] === t[2] && runs(t).every((e, i, a) => has.includes(e) && (i === 0 || e !== a[i - 1])) && new Set(t).size >= 3
+    const ok = fair(r.a) && fair(r.other) && r.a.join() === r.b.join() && r.a.join() !== r.other.join() && r.gone.every((e) => e === 'shy')
+      && r.one.every((n) => n === 0) && r.shown.some((n) => n > 0)
+    if (!ok) failed++
+    console.log(`${ok ? 'ok  ' : 'FAIL'} the touch reaction's pool (${id}, ${r.pool.join(' ')}): nine runs drew ${r.a.join(' ')} with partsSeed 5, the same again (${r.a.join() === r.b.join()}), ${r.other.join(' ')} with 6; a pool the model has none of shows the expression (${[...new Set(r.gone)].join(' ')}); a pool of one against it as the expression, 8 s: ${Math.max(...r.one)} px apart (the reaction itself up to ${Math.max(...r.shown)} px)`)
+  }
+  {
+    const id = ids.find((i) => i === 'd03ft') ?? ids[0]
+    const r = await page.evaluate((a) => window.runReactChanges(a), id)
+    // the retune counts the presses from 1 again (pressN 1 at the second tap): the run is told by the times
+    const ok = r.kf && r.retunes === 1 && r.all.includes(r.first) && r.newList === r.first && r.second === r.first && r.pressN === 1
+      && r.next[0] === r.next[1] && r.empty === 'shy' && r.after[0] === r.after[1]
+    if (!ok) failed++
+    console.log(`${ok ? 'ok  ' : 'FAIL'} the touch reaction's pool changed during a run (${id}): drew ${r.first}, kept with a new list (${r.newList}) and through a retune and a second tap (${r.second}, ${r.retunes} retune); the next run ${r.next[0]} from [${r.next[1]}]; an empty list ${r.empty}; then from [shy, ${r.after[1]}] ${r.after[0]}`)
+  }
+  {
+    const id = ids.find((i) => i === 'k01') ?? ids[0]
+    const r = await page.evaluate((a) => window.runPartsSeed(a), id)
+    const ok = r.same.every((n) => n === 0) && r.other.some((n) => n > 0) && r.moved.some((n) => n > 0)
+    if (!ok) failed++
+    console.log(`${ok ? 'ok  ' : 'FAIL'} partsSeed (${id}): twitching ears loaded twice with seed 7 differ by ${r.same.join('/')} px; with seed 8 by ${r.other.join('/')} px`)
+  }
+  {
+    const id = ids.find((i) => i === 'k01') ?? ids[0]
+    const r = await page.evaluate((a) => window.runPartsIdle(a), id)
+    const ok = r.off.every((n) => n === 0) && r.on.some((n) => n > 0)
+    if (!ok) failed++
+    console.log(`${ok ? 'ok  ' : 'FAIL'} soft parts with the idle motion (${id}, Math.random seeded): ears at tuning.parts 0 differ from none by ${r.off.join('/')} px over 10 s; on by ${r.on.join('/')} px`)
+  }
+  {
+    const id = ids.find((i) => i === 'k01') ?? ids[0]
+    const r = await page.evaluate((a) => window.runPartsHostile(a), id)
+    const ok = !r.hostile.error && r.hostile.parts >= 1 && r.hostile.parts <= 8 && r.hostile.ms < r.plain.ms + 1500
+      && !r.every.error && r.every.parts >= 1 && r.every.parts <= 12 && r.every.ms < r.plain.ms + 2500 && r.every.frame < r.plain.frame + 30
+    if (!ok) failed++
+    console.log(`${ok ? 'ok  ' : 'FAIL'} hostile soft parts (${id}): loads in ${r.hostile.ms} ms (${r.plain.ms} ms without), plays ${r.hostile.parts} of 8 canvas-wide ears, a frame ${r.hostile.frame} ms (${r.plain.frame} ms without); every kind at its limits (masks, pins, cuts) loads in ${r.every.ms} ms, plays ${r.every.parts}, a frame ${r.every.frame} ms${r.hostile.error || r.every.error ? `: ${r.hostile.error ?? ''} ${r.every.error ?? ''}` : ''}`)
+  }
+
   // the blink hand-over's switch on Player (see runBlinkSwitch)
   {
     const id = ids.find((i) => i === 'k01') ?? ids[0]

@@ -156,9 +156,8 @@ describe('feel settings the player reads', () => {
         nod: -1, fringe: 'a writer\'s slip', blink: NaN,
       } as unknown as Partial<Tuning>,
     })
-    assert.deepEqual(cleaned, { ...defaults, turn: 1.5, mouth: 0.8, gaze: 0.7, hairFront: 0.5 })
+    assert.deepEqual(cleaned, { ...defaults, turn: 1.5, mouth: 0.8, gaze: 0.7, hairFront: 0.5, parts: 1.2, partsEar: 2 })
     assert.equal('x-mine' in cleaned, false)
-    assert.equal('parts' in cleaned, false)
     assert.equal('parts_ear' in cleaned, false)
     const p = new BodyPlayer(canvas(), body(), { autoplay: false })
     await p.load(new Map([['m', new Blob(['x'])]]))
@@ -169,10 +168,21 @@ describe('feel settings the player reads', () => {
     assert.equal(p.tuning.mouth, 1.2)
     // unknown keys and bad values still throw and change nothing
     const was = { ...p.tuning }
-    for (const bad of [{ 'x-mine': 'other' }, { parts_ear: 2 }, { parts: 0 }, { mouth: 1, nope: 1 }, { gaze: -1 }]) {
+    for (const bad of [{ 'x-mine': 'other' }, { parts_ear: 2 }, { parts: -1 }, { mouth: 1, nope: 1 }, { gaze: -1 }]) {
       assert.throws(() => p.setTuning(bad as never), TypeError, JSON.stringify(bad))
       assert.deepEqual({ ...p.tuning }, was, `${JSON.stringify(bad)} changed nothing`)
     }
+    p.dispose()
+  })
+
+  it('a subclass may have members of any name: none of the player\'s own frame hooks are on the class', async (t) => {
+    const { frame } = page(t)
+    class Mine extends BodyPlayer { chosen = 0; holding = 'mine' }
+    const p = new Mine(canvas(), body(), { autoplay: false, followPointer: false })
+    await p.load(new Map([['m', new Blob(['x'])]]))
+    p.play()
+    for (let i = 0; i < 30; i++) frame()
+    assert.deepEqual([p.chosen, p.holding], [0, 'mine'])
     p.dispose()
   })
 
@@ -200,6 +210,23 @@ describe('feel settings the player reads', () => {
     assert.equal(view.mouth, 1.25, 'a copy given out before stays as it was')
     await p.load(new Map([['m', new Blob(['x'])]]))
     assert.deepEqual({ ...p.tuning }, defaults, 'a load starts again from the character\'s own')
+    p.dispose()
+  })
+
+  it('setTuning takes parts and each kind\'s (the soft parts\' motion), checked as every other setting', async (t) => {
+    page(t)
+    const p = new BodyPlayer(canvas(), body(), { autoplay: false })
+    await p.load(new Map([['m', new Blob(['x'])]]))
+    p.setTuning({ parts: 0 })
+    assert.equal(p.tuning.parts, 0)
+    p.setTuning({ parts: 40 })
+    assert.equal(p.tuning.parts, 10, 'above 10 counts as 10 here; the renderer plays at most 2')
+    assert.throws(() => p.setTuning({ parts: -1 }), TypeError)
+    p.setTuning({ parts: undefined })
+    assert.equal('parts' in p.tuning, false, 'back to the character\'s own: none, 1')
+    p.setTuning({ partsEar: 0, partsCheek: 1.5, partsMass: 2 })
+    assert.deepEqual([p.tuning.partsEar, p.tuning.partsCheek, p.tuning.partsMass], [0, 1.5, 2])
+    assert.throws(() => p.setTuning({ partsMass: NaN }), TypeError)
     p.dispose()
   })
 

@@ -7,7 +7,7 @@ export type { AnchorName, AttachmentAnchor } from './anchors'
 import { langOf, pickLabel, readModel, type Labels, type ModelMeta } from './runtime/format'
 import { ownTuning } from './runtime/params'
 import { BLINK_HOLD, FORMAT, FORMAT_VERSION, LEGACY_FORMAT, PARAM_RANGES, Puppet, defaultParams, loadBlob, type KeyformFile, type ModelDef, type Params, type Tuning } from './runtime/puppet'
-import { LivLivError, PlayerBase, aborted, contextGone, readBody, type LivLivErrorCode, type LoadJob, type LoadOptions, type PlayerOptions } from './base'
+import { LivLivError, PlayerBase, aborted, contextGone, readBody, setFrameHooks, type LivLivErrorCode, type LoadJob, type LoadOptions, type PlayerOptions } from './base'
 import { packageModelJson } from './files'
 import { Mark } from './mark'
 import { claimCanvas } from './release'
@@ -19,6 +19,8 @@ export { modelFiles, packageModelJson } from './files'
 export { LivLivError }
 export type { ParameterProfile, ParameterSample, ParameterRule } from './profile'
 export type { ActionId, Driver, Fit, Frame, Host, LivLivErrorCode, LoadOptions, LoadProgress, PlaybackPose, PlayerOptions, View } from './base'
+export type { TouchReaction } from './runtime/parts'
+import type { TouchReaction } from './runtime/parts'
 
 /** this package's version */
 export const VERSION = '0.6.2'
@@ -45,6 +47,10 @@ export interface ModelInfo {
   watermark: string | null
   /** v4 packages: who made it (author), the terms it comes under (license), what wrote it and when; null before v4 */
   meta: ModelMeta | null
+  /** the soft parts this player plays (the model's `rig.parts`, format 4.3: ears, cheeks, masses), empty when none;
+   *  `tuning.parts` scales their motion, and partsEar, partsCheek, partsMass each kind's. Players up to 0.6.1 do not set
+   *  it, so a page that runs on several versions can ask it before offering those settings */
+  parts?: { id: string; kind: string }[]
 }
 
 /** the build's smile on a model whose list was never written (packages from before 2026-10) */
@@ -81,9 +87,15 @@ export class Player extends PlayerBase<ModelInfo> {
     super(canvas, puppet.params, options)
     this.puppet = puppet
     this.puppet.maxDpr = options.maxPixelRatio ?? 2
+    this.partsSeed = options.partsSeed ?? null
     this.puppet.prewarm = true  // the first blink, glance or expression after a load doesn't wait on its pictures
     this.mark = new Mark(this.puppet.gl)
+    setFrameHooks(this, { holding: () => this.puppet.touching, chosen: (smile) => { this.puppet.smileChosen = smile } })
   }
+
+  /** see PlayerOptions.partsSeed: a change takes effect at the next load */
+  get partsSeed(): number | null { return this.puppet.partsSeed }
+  set partsSeed(v: number | null) { this.puppet.partsSeed = typeof v === 'number' && Number.isFinite(v) ? v : null }
 
   /** see PlayerOptions.maxPixelRatio */
   get maxPixelRatio() { return this.puppet.maxDpr }
@@ -123,6 +135,27 @@ export class Player extends PlayerBase<ModelInfo> {
   /** A flick at a point in the model's px (canvasToModel): the swinging pieces passing near it are thrown, the nearest
    *  joint hardest (a tap on a twin tail). Returns how many it moved: none on a model without any */
   poke(x: number, y: number, strength = 1): number { return this.puppet.poke(x, y, strength) }
+
+  /** A pointer on a soft part of the character that takes one: a cheek, which a press dents, a drag pulls a little way
+   *  and letting go springs back, at a point in the model's px (canvasToModel), as poke takes it. 'down' returns whether
+   *  a cheek took the pointer: keep the gesture from your other uses of it then; not taken, it is yours (a poke, say).
+   *  'move', 'up' and 'cancel' (the system took the pointer: a second finger, the page hidden) return whether one was
+   *  held. While one is held the idle motion's small moves pause, the character looks where the press went down, and the
+   *  touch reaction shows (touchReaction). Players up to 0.6.1 have no touch: ask `typeof player.touch === 'function'` */
+  touch(phase: 'down' | 'move' | 'up' | 'cancel', x: number, y: number): boolean { return this.puppet.touch(phase, x, y) }
+  /** whether a pointer holds a soft part of the character (touch) */
+  get touching(): boolean { return this.puppet.touching }
+  /** What a cheek held shows: an expression of the model's (by id; 'shy' also finds a model's own expression labelled as
+   *  the standard shy one) at a weight, from the press until `tap` seconds after the pointer lets go, and, by gesture,
+   *  others: `poke` from the 3rd press of a run (presses within `gap`, 2 s, of the last letting go), `many` from the 6th,
+   *  `hold` once a press is held 0.8 s, and `expressions`, a list each run draws its own from at random (see
+   *  TouchReaction). Default { expression: 'shy', weight: 0.8, tap: 1.2 }; null: none. It does not show while you show
+   *  another expression. One expression gives way to the next without a frame of the neutral face: the new one comes in
+   *  full before the old one goes */
+  get touchReaction(): TouchReaction | null { return this.puppet.touchReaction }
+  set touchReaction(r: TouchReaction | null) { this.puppet.touchReaction = r }
+  /** the touch reaction showing now: the expression on top and its weight as shown; null when none does */
+  get touchReactionShown(): { expression: string; weight: number } | null { return this.puppet.touchReactionShown }
 
   /** Loads a model (see ModelSource) and shows it in place of the one before. A load that fails keeps it; a new load
    *  replaces one still running, which rejects with an AbortError (see LoadOptions) */
@@ -164,7 +197,7 @@ export class Player extends PlayerBase<ModelInfo> {
         const all = labels || { [langOf(label)]: label }
         return { id, label: pickLabel(all, this.lang, id), labels: all }
       }),
-      watermark: m.watermark ?? null, meta: m.meta ?? null,
+      watermark: m.watermark ?? null, meta: m.meta ?? null, parts: p.parts,
     }
     // v4 says which mark it is; before it the text "LivLiv" meant the logo
     const kind = m.meta ? m.meta.watermark?.kind ?? 'none' : m.watermark === 'LivLiv' ? 'livliv' : m.watermark ? 'text' : 'none'
