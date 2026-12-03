@@ -64,6 +64,10 @@
       "types": "./dist/types/src/vrm.d.ts",
       "import": "./dist/vrm.js"
     },
+    "./keys": {
+      "types": "./dist/types/src/keys.d.ts",
+      "import": "./dist/keys.js"
+    },
     "./runtime": {
       "types": "./dist/types/src/runtime.d.ts",
       "import": "./dist/runtime.js"

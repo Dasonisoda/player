@@ -400,6 +400,16 @@ try {
     console.log(`${ok ? 'ok  ' : 'FAIL'} hostile soft parts (${id}): loads in ${r.hostile.ms} ms (${r.plain.ms} ms without), plays ${r.hostile.parts} of 8 canvas-wide ears, a frame ${r.hostile.frame} ms (${r.plain.frame} ms without); every kind at its limits (masks, pins, cuts) loads in ${r.every.ms} ms, plays ${r.every.parts}, a frame ${r.every.frame} ms${r.hostile.error || r.every.error ? `: ${r.hostile.error ?? ''} ${r.every.error ?? ''}` : ''}`)
   }
 
+  // @livliv-dev/player/keys on a real Player (see runKeys)
+  {
+    const id = ids.find((i) => i === 'k01') ?? ids[0]
+    const k = await page.evaluate((a) => window.runKeys(a), id)
+    const ok = k.without.every((x) => x === 'id+label+labels') && k.withKeys.every((x) => x === 'id+label+labels+hotkey')
+      && k.hotkeys.join() === '1,2,3,4' && k.did.join() === 'expr shy,expr null,expr sad,expr null,nod,nod'
+    if (!ok) failed++
+    console.log(`${ok ? 'ok  ' : 'FAIL'} keys (${id}): entries without hotkeys ${k.without[0]}, with ${k.withKeys[0]}; hotkeys ${k.hotkeys.join(' ')}; the keys did ${k.did.join(', ')}`)
+  }
+
   // the blink hand-over's switch on Player (see runBlinkSwitch)
   {
     const id = ids.find((i) => i === 'k01') ?? ids[0]

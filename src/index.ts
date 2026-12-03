@@ -41,8 +41,9 @@ export interface ModelInfo {
   /** a full-body character: drawn standing on a ground line, its feet kept there, framed by `view.fit` */
   fullBody: boolean
   /** what setExpression() takes: `id` (smile, shy, angry ... mean the same on every model; x_… is the model's own),
-   *  `label` its name in the player's language, `labels` every language's (BCP 47 tag -> name) */
-  expressions: { id: string; label: string; labels: Labels }[]
+   *  `label` its name in the player's language, `labels` every language's (BCP 47 tag -> name), and `hotkey` the key
+   *  its owner suggests for it, "1" to "9", when the model names one (see `@livliv-dev/player/keys`) */
+  expressions: { id: string; label: string; labels: Labels; hotkey?: string }[]
   /** the mark drawn over the character: "LivLiv" (the free plan's), the owner's own text, or null */
   watermark: string | null
   /** v4 packages: who made it (author), the terms it comes under (license), what wrote it and when; null before v4 */
@@ -197,9 +198,9 @@ export class Player extends PlayerBase<ModelInfo> {
     this.info = {
       name: m.name, format: m.format || LEGACY_FORMAT, version: m.version ?? 3, size: m.canvas, fullBody: p.grounded,
       // a legacy package names each expression once, in the language its owner wrote it in
-      expressions: ex.map(({ id, label, labels }) => {
+      expressions: ex.map(({ id, label, labels, key }: { id: string; label: string; labels?: Labels; key?: string }) => {
         const all = labels || { [langOf(label)]: label }
-        return { id, label: pickLabel(all, this.lang, id), labels: all }
+        return { id, label: pickLabel(all, this.lang, id), labels: all, ...(key && /^[1-9]$/.test(key) ? { hotkey: key } : {}) }
       }),
       watermark: m.watermark ?? null, meta: m.meta ?? null, parts: p.parts,
     }

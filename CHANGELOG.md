@@ -52,6 +52,13 @@ presses and pulls, and soft masses that sway with the body. A page written for 0
 - `example/pinch.html`: cheeks to tap and pull on two featured characters, Nana and Kujira. Kujira's model
   (`characters/p01`) gains her two cheeks and nine expressions (puffed cheeks, speechless, surprised, wink, laughing,
   wronged, smug, sleepy, smitten: adaptations under her CC BY-NC-SA 4.0); what it had is as it was.
+- **Keys** (`@livliv-dev/player/keys`, a new entry of about 1 KB): `bindKeys(player, options)` turns on keyboard
+  shortcuts and returns the function that turns them off. 1–9 show the model's expressions by their hotkeys (in order
+  on a model with none), the one shown pressed again or 0 goes back to none, and an `actions` map plays nod, shake, tilt, hop
+  or shy on the letters you pick. Repeats, Ctrl / Meta / Alt and typing in a field are left alone. For `Player` and
+  `BodyPlayer`. The demo page uses it. See [API.md](API.md#keys-and-obs-livliv-devplayerkeys), with notes on OBS.
+- **`expressions[].hotkey`**: a LivLiv model's suggested key for each expression (format 4's `hotkey`, "1" to "9"), on
+  `player.expressions`, only where the model names one; an entry without one is exactly as before.
 
 ### Changed
 

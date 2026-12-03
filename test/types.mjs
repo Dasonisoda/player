@@ -23,6 +23,7 @@ import { BODY_LIMIT, BodyPlayer, LivLivError as FromBody, type Body } from '${na
 import { PngBody } from '${name}/png'
 import { VrmBody } from '${name}/vrm'
 import * as runtimeEntry from '${name}/runtime'
+import { bindKeys, type BindKeysOptions, type KeyAction, type KeyPlayer } from '${name}/keys'
 import { Puppet, LIMITS, V, keyformsFit, readModel, readParts, LivelyIdle, IDLE_STYLE, FaceTracker, VoiceMeter, SpeechPlayer, TalkMotion, ActionPlayer, brand, type MeshView, type LayerHit, type Fit as RuntimeFit, type EarDef, type Ear, type Part, type TouchReaction as RuntimeTouchReaction } from '${name}/runtime'
 declare const canvas: HTMLCanvasElement
 const player = new Player(canvas, { parameterProfile: {} })
@@ -76,6 +77,19 @@ const bodyTranslations: string[] = bodyPlayer.expressions.map((e) => e.labels.en
 void [playerLabels, playerTranslations, bodyLabels, bodyTranslations]
 // @ts-expect-error unknown expression fields stay rejected, not widened to any
 void player.expressions.map((e) => e.nope)
+// keys: a model's suggested hotkeys, and the opt-in key helper for either player
+const hotkeys: (string | undefined)[] = player.expressions.map((e) => e.hotkey)
+const keyOptions: BindKeysOptions = { target: canvas, expressions: true, actions: { q: 'nod', w: 'shake', e: 'tilt', r: 'hop', t: 'shy' } }
+const keyAction: KeyAction = 'nod'
+const asKeys: KeyPlayer = player
+const unbindKeys: () => void = bindKeys(player, keyOptions)
+unbindKeys()
+bindKeys(bodyPlayer, { expressions: false })()
+void [hotkeys, keyAction, asKeys]
+// @ts-expect-error a key plays an action, not 'away' (setAway)
+bindKeys(player, { actions: { q: 'away' } })
+// @ts-expect-error a VRM or PNGTuber has no suggested hotkeys
+void bodyPlayer.expressions.map((e) => e.hotkey)
 const options: LoadOptions = { signal: new AbortController().signal, poster: '/cover.webp', continueMotion: true, onProgress: (p: LoadProgress) => void (p.step === 'download' ? p.progress : 0) }
 const again: Promise<ModelInfo> = player.load('/avatars/sena.livliv', options)
 const point: [number, number] = player.canvasToModel(1, 2)
