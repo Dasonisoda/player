@@ -22,7 +22,7 @@ import { CROUCH_CAM, FB_ANKLE, FB_ANKLE_BAND, FB_CAM_SWAY, FB_GAIN, FB_HEM_C, FB
   FB_HIP_BACK, FB_HIP_C, FB_HIP_IDLE, FB_HIP_K, FB_HIP_REACH, FB_HIP_SLIDE, FB_HIP_TILT, FB_SHOULDER_ANSWER, FB_WAIST,
   fitBox, fullBody, type BodyAnchors, type Fit, type FullBody } from './fullbody'
 import { BLINK_HOLD, PARAM_RANGES, blinkOpen, blinkOver, defaultParams, defaultTuning, eyeFade, ownTuning, smooth, type Params, type Tuning } from './params'
-import { DENT_R, REACT_GAP, REACT_POOL_MAX, REACT_SEED, SoftRig, TAKE, dentNorm, fieldOf, foldCap, latticeBox, meshSlope, pullSlopes, moveVertices, partsGains, partsOn, reactionDraw, reactionGoesOn, reactionIds, reactionOn, reactionPick, reactionRun, readParts, seeded, softRandom, stepReactions, vertexData, withinBudget, type PartDef, type ReactFace, type ReactionIds, type TouchReaction } from './parts'
+import { DENT_R, REACT_GAP, REACT_POOL_MAX, REACT_SEED, SoftRig, TAKE, dentNorm, fieldOf, foldCap, latticeBox, meshSlope, pullSlopes, moveVertices, partsGains, partsOn, reactionDraw, reactionGoesOn, reactionIds, reactionOn, reactionPick, reactionRun, readParts, seeded, softRandom, stepReactions, vertexData, withinBudget, type PartDef, type PartsGains, type ReactFace, type ReactionIds, type TouchReaction } from './parts'
 
 export { BLINK_HOLD, PARAM_RANGES, blinkOpen, blinkOver, defaultParams, defaultTuning, eyeFade, smooth, type Params, type Tuning }
 
@@ -656,8 +656,8 @@ export class Puppet {
   private runFace: string | null = null
   private ownFace: string | null = null
   private reactRandom: (() => number) | null = null
-  /** the touch reaction as this model plays it, kept while its fields read the same */
-  private reactIds: { key: string; ids: ReactionIds | null } = { key: '', ids: null }
+  /** the touch reaction as this model plays it, kept while its fields read the same (zero per-frame allocations) */
+  private reactIds: { key: unknown[]; ids: ReactionIds | null } = { key: [], ids: null }
   /** set by a player while the page shows the smile as an expression of its choosing (not the idle's or a tracked one):
    *  the touch reaction does not show over it
    *  @internal */
@@ -849,9 +849,9 @@ export class Puppet {
     }
     Object.assign(this, { lastHead: { ...b.lastHead }, drive: { ...b.drive }, body: { ...b.body }, bust: { ...b.bust }, fbm: { ...b.fbm }, sway: { ...b.sway },
       crouch: b.crouch, dip: b.dip, expr: { ...b.expr }, smileShown: b.smileShown })
-    if (this.soft && b.soft) this.soft.carry(b.soft, this.time)
+    if (this.soft && b.soft) this.soft.carry(b.soft, this.time, partsGains(this.tuning ?? {}).cheek)
     // the touch reaction goes on only onto a model with cheeks (another shows none: what it showed goes at once)
-    const cheeks = !!this.soft?.shifts.some((R) => R.kind === 'cheek')
+    const cheeks = this.soft?.hasCheeks ?? !!this.soft?.shifts.some((R) => R.kind === 'cheek')
     this.reactFaces = cheeks ? b.reactFaces.map((f) => ({ ...f })) : []; this.pressN = cheeks ? b.pressN : 0
     // the run's drawn face goes on where this model has it
     this.runFace = cheeks && b.runFace !== null && this.model?.expressions?.some((e) => e.id === b.runFace) ? b.runFace : null
@@ -944,7 +944,7 @@ export class Puppet {
    *  painted into the hair behind it with the ear; the layers of a group a part avoids are left out of it */
   private buildSoft(model: ModelDef): SoftRig | null {
     for (const L of this.layers) L.inParts = undefined
-    this.reactIds = { key: '', ids: null }  // the reaction's expressions are looked up again in this model
+    this.reactIds = { key: [], ids: null }  // fresh key array per load so install() rollback leaves the old one untouched
     this.runFace = null; this.ownFace = null; this.reactRandom = null
     const warn = (why: string) => console.warn(`LivLiv: ${why}`)
     const parts = readParts(model, warn)
@@ -1842,18 +1842,18 @@ export class Puppet {
     if (S && dt > 0) S.frame(this.time, gains!.ear)
     if (S && !soft) S.reset()
     for (let i = 0; i < steps; i++) {
-      const t = this.time - dt + (i + 1) * (dt / steps)
-      this.stepBody(dt / steps); this.stepPhysics(dt / steps); this.stepChains(dt / steps)
-      if (soft?.turns.length) this.stepSoft(dt / steps, t, gains!.ear)
-      if (this.fb) this.stepFb(dt / steps)
-      if (soft?.shifts.length) this.stepShift(dt / steps, t, gains!.cheek, gains!.mass)
+      const subDt = dt / steps, t = this.time - dt + (i + 1) * subDt
+      this.stepBody(subDt); this.stepPhysics(subDt); this.stepChains(subDt)
+      if (soft?.turns.length) this.stepSoft(subDt, t, gains!.ear)
+      if (this.fb) this.stepFb(subDt)
+      if (soft?.shifts.length) this.stepShift(subDt, t, gains!.cheek, gains!.mass)
     }
-    if (S || this.reactFaces.length) this.stepReaction(dt)
-    if (mesh) this.deform()
+    if (S?.hasCheeks || this.reactFaces.length) this.stepReaction(dt, gains?.cheek ?? 0)
+    if (mesh) this.deform(gains)
   }
 
   /** every layer's vertices at the current params, springs and torso: into each layer's out */
-  private deform() {
+  private deform(gains?: PartsGains | null) {
     const P = this.params, A = this.model.anchors
     this.fbParts = false
     const neckBody: [number, number] = [0, 0]
@@ -1926,7 +1926,7 @@ export class Puppet {
     const fringeB = fringeScale(this.bangsDepth, this.tuning.fringe)
     const holdK = hairRestOf(this.tuning)  // long hair resting on the body
     // soft parts: not while the keyforms are measured (the rig alone), nor when they are off or every one is at rest
-    const softOn = !!this.soft && !this.kfOff && partsOn(partsGains(this.tuning)) && !this.soft.still
+    const softOn = !!this.soft && !this.kfOff && partsOn(gains ?? partsGains(this.tuning)) && !this.soft.still
     let softC = 1, softS = 0
     if (this.soft) {  // (a model without soft parts: none of it)
       softC = Math.cos(roll); softS = Math.sin(roll)
@@ -2076,22 +2076,32 @@ export class Puppet {
   private touchIds(): ReactionIds | null {
     const r = this.touchReaction as unknown as Record<string, unknown> | null
     if (!r || typeof r !== 'object' || !this.model) return null
-    const f = (v: unknown) => (v && typeof v === 'object' ? v as Record<string, unknown> : {})
-    const p = f(r.poke), m = f(r.many), h = f(r.hold)
-    const pool = Array.isArray(r.expressions) ? r.expressions.slice(0, REACT_POOL_MAX).map((v) => (typeof v === 'string' ? v : null)) : null
-    const key = JSON.stringify([...[r.expression, p.expression, p.from, m.expression, m.from, h.expression, h.after, r.gap].map((v) => [typeof v, String(v)]), pool])
-    if (key !== this.reactIds.key) this.reactIds = { key, ids: reactionIds(this.model.expressions, r) }
-    return this.reactIds.ids
+    const c = (this.reactIds ??= { key: [], ids: null }), K = c.key
+    const p = r.poke as Record<string, unknown> | undefined
+    const m = r.many as Record<string, unknown> | undefined
+    const h = r.hold as Record<string, unknown> | undefined
+    const pool = Array.isArray(r.expressions) ? r.expressions : null, n = pool ? Math.min(pool.length, REACT_POOL_MAX) : 0
+    const len = 13 + n
+    let i = 0, same = K.length === len
+    const eq = (v: unknown) => { if (!Object.is(K[i], v)) { same = false; K[i] = v }; i++ }
+    eq(this.model.expressions); eq(r); eq(r.expression); eq(r.gap)
+    eq(p); eq(p?.expression); eq(p?.from)
+    eq(m); eq(m?.expression); eq(m?.from)
+    eq(h); eq(h?.expression); eq(h?.after)
+    for (let j = 0; j < n; j++) eq(pool![j])
+    K.length = len
+    return same ? c.ids : (c.ids = reactionIds(this.model.expressions, r))
   }
   /** the touch reaction, a frame: the expression the run of presses picks (reactionPick, the run's drawn one in place of
    *  the tap's), and the faces eased toward it (stepReactions): a new one comes in full over the last before that one
    *  goes */
-  private stepReaction(dt: number) {
-    if (!this.soft) { this.reactFaces = []; return }  // (a model without soft parts: no reaction, and none of this)
-    const S = this.soft, ids = this.touchIds()
+  private stepReaction(dt: number, cheekGain = partsGains(this.tuning ?? {}).cheek) {
+    const S = this.soft
+    if (!(S?.hasCheeks ?? S?.shifts.some((R) => R.kind === 'cheek'))) { this.reactFaces = []; return }
+    const ids = this.touchIds()
     // the cheeks off, or a reaction with nothing this model shows: none at once (a frame as without them)
-    if (!S || !(partsGains(this.tuning).cheek > 0) || (ids && !ids.tap && !ids.pool.length && this.runFace === null && !ids.poke && !ids.many && !ids.hold)) { this.reactFaces = []; return }
-    const held = !!S.held, t = S.touchT
+    if (!(cheekGain > 0) || (ids && !ids.tap && !ids.pool.length && this.runFace === null && !ids.poke && !ids.many && !ids.hold)) { this.reactFaces = []; return }
+    const held = !!S!.held, t = S!.touchT
     const id = ids ? reactionPick(ids, this.pressN, t, held, this.time, this.runFace) : null
     const other = this.smileChosen || Object.entries(this.expr).some(([k, v]) => k !== id && v > 0.01)
     const on = id !== null ? reactionOn(this.time, t, held, this.touchReaction, other) : 0

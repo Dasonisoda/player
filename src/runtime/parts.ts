@@ -424,6 +424,14 @@ export function spineField(e: Ear): SoftField {
   }
 }
 
+/** a cheek's dent reach at (x, y) */
+function cheekEnv(c: Cheek, x: number, y: number): number {
+  const q = Math.sqrt(((x - c.center[0]) / c.radius[0]) ** 2 + ((y - c.center[1]) / c.radius[1]) ** 2)
+  if (q >= 1) return 0
+  const w = 1 - smooth(0.8, 1, q)
+  return w > 0 ? w * sharedAt(c, x, y) : 0
+}
+
 /** A cheek's field: full within `core` of its radii, falling smoothly to 0 at the ellipse; times the shared blocks. `env`:
  *  how far a press's dent reaches there (the ellipse's rim and the shared blocks, not the core)
  *  @internal */
@@ -434,7 +442,7 @@ export function cheekField(c: Cheek): SoftField & { env(x: number, y: number): n
     box: [cx - rx, cy - ry, cx + rx, cy + ry],
     cost: 1 + pinCost(c),
     at(x, y) { const q = d(x, y); if (q >= 1) return 0; const w = 1 - smooth(c.core, 1, q); return w > 0 ? w * sharedAt(c, x, y) : 0 },
-    env(x, y) { const q = d(x, y); if (q >= 1) return 0; const w = 1 - smooth(0.8, 1, q); return w > 0 ? w * sharedAt(c, x, y) : 0 },
+    env(x, y) { return cheekEnv(c, x, y) },
   }
 }
 
@@ -510,13 +518,16 @@ export function withinBudget<P extends { field: SoftField; id: string }>(parts: 
 // ------------------------------------------------------------------------------------------------ motion and drivers
 
 /** each kind's strength: tuning.parts times the kind's own (partsEar, partsCheek, partsMass), each read as partsGain
- *  reads it, at most PARTS_GAIN_MAX. 0 is off */
+ *  reads it, at most PARTS_GAIN_MAX. 0 is off
+ *  @internal */
 export interface PartsGains { ear: number; cheek: number; mass: number }
+/** @internal */
 export function partsGains(t: { parts?: unknown; partsEar?: unknown; partsCheek?: unknown; partsMass?: unknown }): PartsGains {
   const all = partsGain(t.parts), of = (v: unknown) => Math.min(PARTS_GAIN_MAX, all * partsGain(v))
   return { ear: of(t.partsEar), cheek: of(t.partsCheek), mass: of(t.partsMass) }
 }
-/** whether any kind is on */
+/** whether any kind is on
+ *  @internal */
 export const partsOn = (g: PartsGains) => g.ear > 0 || g.cheek > 0 || g.mass > 0
 
 /** what a part's spring reads each physics sub-step
@@ -534,15 +545,6 @@ export interface SoftInput {
   /** a mass's: the mouth's opening (0..1) and the breath (the torso's, its four factors multiplied) */
   mouth?: number; breath?: number
 }
-/** One source of force on an ear's spring. This version has the head's motion (headInertia) and twitches (Twitches).
- *  Internal: it may change as kinds are added (the format is the contract, not this)
- *  @internal */
-export interface SoftDriver {
-  /** once a frame, before its sub-steps (`time` at the frame's end): start what comes at a moment (a twitch) */
-  frame?(rig: SoftRig, time: number, gain: number): void
-  /** the angular acceleration it adds this sub-step (rad/s²) */
-  force(run: TurnRun, k: SoftInput): number
-}
 
 /** a part as it plays: how its weights move a vertex ('turn': about the root by the spring's angle times the weight;
  *  'shift': by a spring's offset times the weight)
@@ -553,7 +555,6 @@ export interface SoftPart {
   def: Part
   field: SoftField
   motion: 'turn' | 'shift'
-  drivers: SoftDriver[]
 }
 interface RunBase {
   part: SoftPart
@@ -613,20 +614,17 @@ export function pulseUnit(hz: number, damp: number): number {
 }
 
 /** the head's motion: the tip lags the root, so the root's acceleration across the ear's axis (which turns with the
- *  head's roll) turns it, `drive` times as much as a free pendulum of its length
- *  @internal */
-export const headInertia: SoftDriver = {
-  force(R, k) {
-    const c = Math.cos(k.roll), s = Math.sin(k.roll)
-    const ex = R.ax[0] * c - R.ax[1] * s, ey = R.ax[0] * s + R.ax[1] * c
-    const across = -(R.a[0] * -ey + R.a[1] * ex) / R.reach
-    return R.def.drive * k.gain * across
-  },
+ *  head's roll) turns it, `drive` times as much as a free pendulum of its length */
+function earInertia(R: TurnRun, k: SoftInput): number {
+  const c = Math.cos(k.roll), s = Math.sin(k.roll)
+  const ex = R.ax[0] * c - R.ax[1] * s, ey = R.ax[0] * s + R.ax[1] * c
+  const across = -(R.a[0] * -ey + R.a[1] * ex) / R.reach
+  return R.def.drive * k.gain * across
 }
 
 /** the twitches of one character's ears: one rhythm for all of them (see TWITCH_PUSH)
  *  @internal */
-export class Twitches implements SoftDriver {
+export class Twitches {
   /** when the next one starts */
   next: number
   /** twitches decided, waiting for their start: the time, the part, degrees */
@@ -636,10 +634,10 @@ export class Twitches implements SoftDriver {
     this.random = random
     this.next = now + TWITCH_FIRST + this.random() * TWITCH_FIRST_SPREAD
   }
-  frame(rig: SoftRig, time: number, gain: number) {
+  frame(turns: TurnRun[], time: number, gain: number) {
     if (gain <= 0) this.pending = []
     if (time < this.next) return
-    const tw = rig.turns.filter((R) => R.part.drivers.includes(this) && R.def.twitch > 0)
+    const tw = turns.filter((R) => R.def.twitch > 0)
     if (gain > 0 && tw.length) {
       const both = this.random() < TWITCH_BOTH, first = Math.floor(this.random() * tw.length)
       tw.forEach((R, k) => {
@@ -649,7 +647,7 @@ export class Twitches implements SoftDriver {
         this.pending.push({ t, R, deg })
       })
     }
-    const ev = (tw[0] ?? rig.turns[0])?.def.twitch_every ?? EAR_EVERY
+    const ev = (tw[0] ?? turns[0])?.def.twitch_every ?? EAR_EVERY
     this.next = time + ev[0] + this.random() * (ev[1] - ev[0])
   }
   force(R: TurnRun, k: SoftInput) {
@@ -702,7 +700,8 @@ export const HOLD_HZ = 9, HOLD_DAMP = 0.85, PRESS_IN_HZ = 14, PRESS_IN_DAMP = 0.
  *  folds through; and the share of the field's steepest slope a pull may reach before the mesh would fold (foldCap)
  *  @internal */
 export const DENT_R = 0.4, DENT_MAX = 0.9, FOLD_SHARE = 0.65
-/** what the pull and the dent together may bend a triangle, at most (1 turns it over) */
+/** what the pull and the dent together may bend a triangle, at most (1 turns it over)
+ *  @internal */
 export const BEND_MAX = 0.95
 
 const freeHold = (): ShiftRun['hold'] => ({ on: false, at: [0, 0], drag: [0, 0], moved: false, t0: -Infinity, up: -Infinity, cancel: false, last: -Infinity })
@@ -736,7 +735,8 @@ export function meshSlope(rest: ArrayLike<number>, tri: ArrayLike<number>, w: Ar
   }
   return g
 }
-/** the farthest a cheek may be pulled over meshes whose steepest slope is `slope` (meshSlope) */
+/** the farthest a cheek may be pulled over meshes whose steepest slope is `slope` (meshSlope)
+ *  @internal */
 export const foldCap = (slope: number) => (slope > 0 ? FOLD_SHARE / slope : Infinity)
 
 /** directions round the circle measured for directional pull caps (pullSlopes, capAlong)
@@ -807,6 +807,9 @@ export function dentNorm(rest: ArrayLike<number>, tri: ArrayLike<number>, env: A
  *  @internal */
 export const HOLD_LOST = 10
 
+const SHY_LABELS = new Set(['shy', '\u5bb3\u7f9e', '\u7167\u308c'])  // Shy, and the zh and ja labels of Appendix A
+const isShyLabel = (v: unknown) => typeof v === 'string' && SHY_LABELS.has(v.trim().toLowerCase())
+
 /** The expression a touch reaction shows: the one whose id is `name`; failing that, for 'shy', one labelled as the
  *  standard shy expression is (FORMAT.md Appendix A, any case: a model built before the standard ids names its own)
  *  @internal */
@@ -814,9 +817,7 @@ export function reactionExpression(expressions: { id: string; label?: string; la
   const E = expressions ?? []
   if (E.some((e) => e.id === name)) return name
   if (name !== 'shy') return null
-  const shy = new Set(['shy', '\u5bb3\u7f9e', '\u7167\u308c'])  // Shy, and the zh and ja labels of Appendix A
-  const named = (v: unknown) => typeof v === 'string' && shy.has(v.trim().toLowerCase())
-  return E.find((e) => named(e.label) || Object.values(e.labels ?? {}).some(named))?.id ?? null
+  return E.find((e) => isShyLabel(e.label) || Object.values(e.labels ?? {}).some(isShyLabel))?.id ?? null
 }
 
 /** A touch reaction's weight as shown this frame, from `shown` last frame: it comes in REACT_IN s from a press, stays
@@ -968,7 +969,7 @@ export function stepReactions(faces: ReactFace[], id: string | null, on: number,
   return out
 }
 
-/** A model's soft parts in motion: each part's spring, stepped with the physics, and the drivers they share
+/** A model's soft parts in motion: each part's spring, stepped with the physics, and the twitches they share
  *  @internal */
 export class SoftRig {
   /** every part, in the model's order */
@@ -976,9 +977,8 @@ export class SoftRig {
   /** the ears, and the cheeks and masses */
   readonly turns: TurnRun[]
   readonly shifts: ShiftRun[]
+  readonly hasCheeks: boolean
   readonly twitches: Twitches
-  /** each driver's force this sub-step (a part has a few) */
-  private forces = new Float64Array(8)
   /** `fields`: the parts' fields when the caller has them already (one each, in order); `midX`: the face's middle across
    *  (between the eyes), which a cheek is pushed toward */
   constructor(parts: Part[], headCx: number, now: number, random: () => number = softRandom(), fields?: SoftField[], midX = headCx) {
@@ -987,7 +987,7 @@ export class SoftRig {
       const field = fields?.[i] ?? fieldOf(def)
       const start = { p: [0, 0] as [number, number], v: [0, 0] as [number, number], a: [0, 0] as [number, number], started: false }
       if (def.kind === 'ear') {
-        const part: SoftPart = { kind: 'ear', id: def.id, def, field, motion: 'turn', drivers: [headInertia, this.twitches] }
+        const part: SoftPart = { kind: 'ear', id: def.id, def, field, motion: 'turn' }
         const s = def.spine, r = s[0], t = s[s.length - 1]
         const reach = Math.hypot(t[0] - r[0], t[1] - r[1]) || 1
         const ax: [number, number] = [(t[0] - r[0]) / reach, (t[1] - r[1]) / reach]
@@ -995,7 +995,7 @@ export class SoftRig {
         const out = Math.sign(-ax[1] * (t[0] - headCx)) || 1
         return { kind: 'ear', part, def, root: [r[0], r[1]], ax, reach, out, theta: 0, omega: 0, ...start, pulses: [], unit: pulseUnit(def.hz, def.damp) }
       }
-      const part: SoftPart = { kind: def.kind, id: def.id, def, field, motion: 'shift', drivers: [] }
+      const part: SoftPart = { kind: def.kind, id: def.id, def, field, motion: 'shift' }
       const lobes = def.kind === 'mass' ? def.lobes.length : 1
       const anchor: [number, number] = def.kind === 'mass'
         ? [def.lobes.reduce((n, l) => n + l.center[0], 0) / lobes, def.lobes.reduce((n, l) => n + l.center[1], 0) / lobes]
@@ -1006,12 +1006,12 @@ export class SoftRig {
     })
     this.turns = this.runs.filter((R): R is TurnRun => R.kind === 'ear')
     this.shifts = this.runs.filter((R): R is ShiftRun => R.kind !== 'ear')
+    this.hasCheeks = this.shifts.some((R) => R.kind === 'cheek')
   }
 
   /** once a frame, before its sub-steps: `gain` the ears' */
   frame(time: number, gain: number) {
-    const seen = new Set<SoftDriver>()
-    for (const R of this.turns) for (const d of R.part.drivers) if (d.frame && !seen.has(d)) { seen.add(d); d.frame(this, time, gain) }
+    if (this.turns.length) this.twitches.frame(this.turns, time, gain)
   }
 
   /** the root's velocity and acceleration, low-passed (~40 ms) as the hair's drive is */
@@ -1032,14 +1032,12 @@ export class SoftRig {
     this.follow(R, k.root[0], k.root[1], dt)
     const w = 2 * Math.PI * D.hz, z = D.damp
     const rest = -Math.min(1, D.hang * k.gain) * k.roll
-    const D2 = R.part.drivers, f = this.forces
-    for (let i = 0; i < D2.length; i++) f[i] = D2[i].force(R, k)
+    const f0 = earInertia(R, k), f1 = this.twitches.force(R, k)
     // the spring, semi-implicit: stable while (w h)² + 4 z w h stays below 4; a stiff, heavily damped one (20 Hz, damping
     // 2 at 120 Hz) is stepped n times within the sub-step, its pushes held
     const n = substeps(w, z, dt), h = dt / n
     for (let j = 0; j < n; j++) {
-      let alpha = -w * w * (R.theta - rest) - 2 * z * w * R.omega
-      for (let i = 0; i < D2.length; i++) alpha += f[i]
+      const alpha = -w * w * (R.theta - rest) - 2 * z * w * R.omega + f0 + f1
       R.omega += alpha * h; R.theta += R.omega * h
     }
     const m = (D.max_angle * Math.PI) / 180
@@ -1056,7 +1054,6 @@ export class SoftRig {
    *  place that is no number, it does not move; a spring that went wrong is at rest again */
   stepShift(R: ShiftRun, k: SoftInput) {
     if (!(k.gain > 0)) { this.restShift(R); return }
-    if (R.kind === 'cheek') this.cheekGain = k.gain
     const dt = k.dt, [wx, wy] = k.root
     if (!(dt > 0) || !Number.isFinite(wx) || !Number.isFinite(wy)) return
     const D = R.def
@@ -1066,7 +1063,7 @@ export class SoftRig {
       // its own spring takes it back. The reach is the cheek's times the strength, never past where its mesh would fold
       if (R.hold.on && k.time - R.hold.last > HOLD_LOST) this.touchUp(k.time, true)
       const h = R.hold, held = h.on || (k.time - h.t0 < MIN_PRESS && h.up >= h.t0 && !h.cancel), pressT = held && !h.moved ? 1 : 0
-      if (!held && R.x.every((v) => v === 0) && R.u.every((v) => v === 0) && R.press === 0 && R.pv === 0) { this.show(R); return }
+      if (!held && R.x.every((v) => v === 0) && R.u.every((v) => v === 0) && R.press === 0 && R.pv === 0) { this.show(R, k.gain); return }
       const cap = h.on && h.moved ? capAlong(R, h.drag[0], h.drag[1]) : R.cap
       const reach = Math.min(k.gain * D.reach, cap), n = R.dir
       const [dx, dy] = h.on && h.moved ? dragCap(h.drag[0], h.drag[1], n, reach, D.inward) : [0, 0]
@@ -1091,7 +1088,7 @@ export class SoftRig {
       if (by === 0 && R.x.every((v) => Math.abs(v) < REST_PX) && R.u.every((v) => Math.abs(v) < REST_PX_SPEED)) { R.x.fill(0); R.u.fill(0) }
     }
     if (!R.x.every(Number.isFinite) || !R.u.every(Number.isFinite) || !Number.isFinite(R.a[0] + R.a[1] + R.v[0] + R.v[1] + R.press + R.pv)) { this.restShift(R); return }
-    this.show(R)
+    this.show(R, k.gain)
   }
 
   /** spring `j` of a shift run, a sub-step: toward (tx, ty), pushed by (fx, fy), semi-implicit, subdivided as an ear's */
@@ -1105,7 +1102,7 @@ export class SoftRig {
   }
 
   /** the offsets as shown: a mass's within its soft limit (the second lobe's `gain` inside it), a cheek's as they are */
-  private show(R: ShiftRun) {
+  private show(R: ShiftRun, cheekGain = 1) {
     const X = R.x, S = R.shown, D = R.def
     if (D.kind === 'mass') {
       S[0] = softLimit(X[0], D.max); S[1] = softLimit(X[1], D.max)
@@ -1117,11 +1114,9 @@ export class SoftRig {
       S[0] = X[0] * k; S[1] = X[1] * k; S[3] = 0
       // the dent, within what the pull leaves of a triangle's bend (|u| · slope, the slope FOLD_SHARE / cap)
       const room = Math.max(0, BEND_MAX - (cap < Infinity ? (FOLD_SHARE * L * k) / cap : 0)) / Math.max(1e-6, R.dentNorm), most = Math.min(DENT_MAX, room)
-      S[2] = R.press === 0 ? 0 : Math.max(-most, Math.min(most, R.press * (D as Cheek).press * this.cheekGain))
+      S[2] = R.press === 0 ? 0 : Math.max(-most, Math.min(most, R.press * (D as Cheek).press * cheekGain))
     }
   }
-  /** the cheeks' strength this sub-step, for the dent */
-  private cheekGain = 1
 
   /** after every part has taken a sub-step */
   settle() { this.twitches.settle() }
@@ -1171,7 +1166,7 @@ export class SoftRig {
   }
 
   /** the motion of the parts with the same id and kind in `b` (the same character loaded again) goes on here, `now` */
-  carry(b: SoftRig, now = b.touchT.down) {
+  carry(b: SoftRig, now = b.touchT.down, cheekGain = 1) {
     const old = new Map(b.runs.map((R) => [R.part.id, R]))
     for (const R of this.runs) {
       const o = old.get(R.part.id)
@@ -1184,7 +1179,7 @@ export class SoftRig {
       } else if (R.kind !== 'ear' && o.kind !== 'ear' && R.lobes === o.lobes) {
         // a hold is not carried: the pointer that held it lets go now
         R.x.set(o.x); R.u.set(o.u); R.mouth = o.mouth; R.press = o.press; R.pv = o.pv; R.pressAt = [...o.pressAt]; R.dentNorm = o.dentNorm
-        this.show(R)  // as this part shows them (within its own cap)
+        this.show(R, cheekGain)  // as this part shows them (within its own cap)
         if (o.anchor[0] === R.anchor[0] && o.anchor[1] === R.anchor[1]) Object.assign(R, { p: [...o.p], v: [...o.v], a: [...o.a], started: o.started })
       }
     }
@@ -1207,8 +1202,6 @@ function substeps(w: number, z: number, dt: number): number {
 
 // ------------------------------------------------------------------------------------------------ the vertices
 
-/** how many numbers a vertex in a part's field keeps, by kind (vertexData) */
-export const VERTEX_DATA: Readonly<Record<Part['kind'], number>> = { ear: 3, cheek: 4, mass: 6 }
 const lobeUV: [number, number] = [0, 0]
 
 /** What a vertex at rest at (x, y), of weight w in R's field, keeps for moveVertices: an ear's weight and its place from
@@ -1227,15 +1220,8 @@ export function vertexData(R: SoftRun, x: number, y: number, w: number, out: num
   const sw = (v: number) => 1 + D.swing * clamp(v, -1, 1.5)
   out.push((a / n) * w, (b / n) * w, sw(va), sw(vb), clamp(ua, -1.5, 1.5), clamp(ub, -1.5, 1.5))
 }
-/** a cheek's dent reach at (x, y) (cheekField's env) */
-function cheekEnv(c: Cheek, x: number, y: number): number {
-  const q = Math.sqrt(((x - c.center[0]) / c.radius[0]) ** 2 + ((y - c.center[1]) / c.radius[1]) ** 2)
-  if (q >= 1) return 0
-  const w = 1 - smooth(0.8, 1, q)
-  return w > 0 ? w * sharedAt(c, x, y) : 0
-}
 
-/** Move a layer's vertices in R's field (their indices `i`, VERTEX_DATA[R.kind] numbers each in `d`) by R's motion this
+/** Move a layer's vertices in R's field (their indices `i`, 3/4/6 numbers each in `d`) by R's motion this
  *  frame: added to `out` (and `outB`, a layer's second copy). An ear: each place AT REST turns about the root by the
  *  spring's angle times its weight, that offset turned with the head's roll. A cheek: its offset times the weight, turned
  *  with the roll. A mass: each lobe's offset times the vertex's share of it, a little more low in the lobe (`swing`),
