@@ -61,7 +61,7 @@ export interface BodyInfo {
  *  or URL (`{ closed: 'me-closed.png', open: 'me-open.png' }`). Files are known by their name, without folders */
 export type BodySource = string | URL | Blob | FileList | Iterable<File> | Map<string, Blob | string> | Record<string, Blob | string>
 
-export type BodyPlayerOptions = PlayerOptions
+export type BodyPlayerOptions = Omit<PlayerOptions, 'partsSeed'>
 
 /** the most a body's files may hold in all (a VRM is usually 5-50 MB) */
 export const BODY_LIMIT = 256 * 2 ** 20

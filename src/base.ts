@@ -185,12 +185,11 @@ function inRange(P: Params) {
   }
 }
 const finite = (v: unknown, fallback: number) => (typeof v === 'number' && Number.isFinite(v) ? v : fallback)
-/** What a renderer tells the frame loop each frame: whether a pointer holds a soft part of its character (the idle's
- *  small moves pause meanwhile), and whether the page shows the smile as an expression of its own (a touch reaction
- *  does not show over it). Kept off the class, in a map of this module's own, so that no name of it can meet a name a
- *  subclass of Player or BodyPlayer has; a player without one is as before
+/** What a renderer tells the frame loop each frame: whether a pointer holds a soft part (pauses idle moves), whether a
+ *  touch reaction is showing (blocks idle hover smile), and the frame's page-chosen smile and doze weight. Kept off the
+ *  class in a module WeakMap so no name can collide with a subclass of Player or BodyPlayer
  *  @internal */
-export interface FrameHooks { holding(): boolean; chosen(smile: boolean): void }
+export interface FrameHooks { holding(): boolean; reacting(): boolean; frame(smile: boolean, away: number): void }
 const hooks = new WeakMap<object, FrameHooks>()
 /** a renderer's frame hooks (Player sets its own)
  *  @internal */
@@ -558,6 +557,7 @@ export abstract class PlayerBase<Info extends { expressions: { id: string }[] }>
     for (const [key, w] of Object.entries(pose.expr ?? {})) expr[key] = clamp(finite(w, 0), 0, 1)
     this.replaying = true; this.replaySize = size ?? null
     this.renderSize = this.replaySize
+    hooks.get(this)?.frame(false, 0)
     try { this.show(dt) } finally { this.renderSize = null }
     this.onFrame?.(this.getPose())
   }
@@ -604,9 +604,10 @@ export abstract class PlayerBase<Info extends { expressions: { id: string }[] }>
       this.idler.resume(from, t); this.idleGap = false
     }
     else if (!this.idle) this.idleGap = true
+    const h = hooks.get(this)
     if (this.idle) {
-      this.idler.apply(P, t, dt, { busy: A.busy || this.was.mouth > 0.05, tracked: this.was.tracked, hold: hooks.get(this)?.holding() ?? false,
-        faceFree: !this.smile && !Object.values(E).some((v) => v > 0.02) })
+      this.idler.apply(P, t, dt, { busy: A.busy || this.was.mouth > 0.05, tracked: this.was.tracked, hold: h?.holding() ?? false,
+        faceFree: !this.smile && !Object.values(E).some((v) => v > 0.02) && !(h?.reacting()) })
     }
     Object.assign(f, { dt, time: t, tracked: false, talk: 0, grounded: this.grounded })
     Object.assign(f.move, { x: 0, y: 0, s: 1 })
@@ -617,7 +618,7 @@ export abstract class PlayerBase<Info extends { expressions: { id: string }[] }>
     const body = Number.isFinite(this.bodyMotion) ? clamp(this.bodyMotion, 0, 1) : 1
     P.bodyX *= body; P.bodyZ *= body
     if (this.smile) P.smile = Math.max(P.smile, this.smile)
-    hooks.get(this)?.chosen(this.smile > 0.02)
+    h?.frame(this.smile > 0.02, A.awayW)
     if (A.awayW) for (const [k, v] of Object.entries(A.awayPose(t)) as [keyof Params, number][]) P[k] += (v - P[k]) * A.awayW
     inRange(P)
     Object.assign(P, this.parameterFilter.apply(P, dt))

@@ -90,7 +90,11 @@ export class Player extends PlayerBase<ModelInfo> {
     this.partsSeed = options.partsSeed ?? null
     this.puppet.prewarm = true  // the first blink, glance or expression after a load doesn't wait on its pictures
     this.mark = new Mark(this.puppet.gl)
-    setFrameHooks(this, { holding: () => this.puppet.touching, chosen: (smile) => { this.puppet.smileChosen = smile } })
+    setFrameHooks(this, {
+      holding: () => this.puppet.touching,
+      reacting: () => !!this.puppet.touchReactionShown,
+      frame: (smile, away) => { this.puppet.smileChosen = smile; this.puppet.away = away },
+    })
   }
 
   /** see PlayerOptions.partsSeed: a change takes effect at the next load */

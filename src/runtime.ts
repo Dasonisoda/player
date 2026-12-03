@@ -17,7 +17,7 @@ export {
 export type { Labels, ModelMeta, ModelFiles, Watermark } from './runtime/format'
 // soft parts (rig.parts): reading them as the player does, their fields and motion
 export { readParts, partsGain, PART_KINDS } from './runtime/parts'
-export type { SharedDef, EarDef, CheekDef, MassDef, PartDef, Shared, Ear, Cheek, Mass, Part } from './runtime/parts'
+export type { SharedDef, EarDef, CheekDef, MassDef, PartDef, Shared, Ear, Cheek, Mass, Part, TouchReaction } from './runtime/parts'
 // full-body characters
 export { fullBody, fitBox, BODY_POINTS, type Fit, type FullBody, type BodyAnchors } from './runtime/fullbody'
 // motion: the idle, actions, talking, filters

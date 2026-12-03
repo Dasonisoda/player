@@ -223,7 +223,10 @@ keeps only the feel settings this player plays (each a valid number from 0 up), 
 | `blink` | `blink` | how often the idle motion blinks (at 0 still now and then, every 9–28 s) |
 | `expr` | `expr` | how readily face tracking reads a smile |
 | `mouth` | `mouth` | how far face tracking and live lip sync open the mouth |
-| `parts` | `parts` | how far the soft parts move ([Soft parts](#soft-parts)): an ear's swing and its twitches; at most 2; 0 off |
+| `parts` | `parts` | how far the soft parts move ([Soft parts](#soft-parts)): ears, cheeks and masses; at most 2; 0 off |
+| `partsEar` | `parts_ear` | ears' swing and twitches, on top of `parts` (at most 2 together); 0 off |
+| `partsCheek` | `parts_cheek` | cheeks' press, pull and touch reaction, on top of `parts` (at most 2 together); 0 off |
+| `partsMass` | `parts_mass` | soft masses' sway, breath lift and talk dip, on top of `parts` (at most 2 together); 0 off |
 
 A value is a number from 0 to 10, as in a model file (above 10 counts as 10); `undefined` or `null` puts a setting back to
 the model's own.
@@ -624,7 +627,7 @@ changelog for 0.6.0). The feel settings are `puppet.tuning`, read each frame; af
 `hairRest` on a model with keyforms, call `puppet.retune()`. The soft parts are the renderer's: `readParts` reads
 `rig.parts` as it does, `puppet.parts` lists those it plays, `puppet.tuning.parts` (and `partsEar`, `partsCheek`,
 `partsMass` on top of it, each setting counted up to 2 and each kind at most 2) scales them, `puppet.partsSeed` seeds the twitches and the touch reaction's draws, and `puppet.touch()` takes a
-pointer on a cheek (`touching`, `touchAt`, `touchReaction`). Its idle motion is yours to tell: set `LivelyIdle.hold`
+pointer on a cheek (`touching`, `touchAt`, `touchReaction`, `touchReactionShown`, type `TouchReaction`). Its idle motion is yours to tell: set `LivelyIdle.hold`
 from `puppet.touching` each frame, as Player does. So is the blink
 hand-over (`puppet.blinkHandover`, on); the hold that goes with it is the idle motion's: `LivelyIdle` and `IdleDriver` have
 `blinkHold` (0, as before 0.6). Set it to `BLINK_HOLD` while the hand-over is on, as Player does, or a frame often misses

@@ -277,6 +277,10 @@ describe('the shared blocks', () => {
     }
     for (const needs of ['mask', [1], Array.from({ length: LIMITS.needs + 1 }, () => 'mask')]) assert.equal(one({ needs }).why.length, 1)
   })
+
+  it('needs: a field belonging only to another kind is skipped without a word', () => {
+    assert.deepEqual(parts([cheek({ needs: ['bend'] }), ear({ needs: ['squish'] }), mass({ needs: ['center'] })]), { got: [], why: [] })
+  })
 })
 
 describe('the fields', () => {
@@ -428,6 +432,16 @@ describe('an ear\'s spring and twitches', () => {
     assert.ok(play(lop, still, 2, { gain: () => 0, roll: 0.2 }).th[0].every((a) => a === 0))
     const hung = play(lop, still, 2, { roll: 0.2 }).th[0]
     assert.ok(Math.abs(hung[hung.length - 1] + 0.2) < 1e-3, `${hung[hung.length - 1]}`)  // keeps hanging: turned back by the roll
+  })
+
+  it('a slow hanging ear settles to a tiny roll without snapping to 0, and dt 0 leaves state untouched', () => {
+    const slow = read([ear({ hz: 0.5, hang: 1, twitch: 0 })]).ears
+    const tiny = play(slow, still, 6, { roll: 0.005 }).th[0]
+    assert.ok(Math.abs(tiny[tiny.length - 1] + 0.005) < 5e-4, `${tiny[tiny.length - 1]}`)
+    const rig = new SoftRig(twitchy, 512, 0, seeded(1)), R = rig.turns[0]
+    rig.twitches.pending.push({ t: 0, R, deg: 7 })
+    rig.step(R, { dt: 0, time: 1, gain: 1, root: [400, 300], roll: 0.2 })
+    assert.deepEqual([R.theta, R.omega, R.started, R.pulses.length, rig.twitches.pending.length], [0, 0, false, 0, 1])
   })
 
   it('a stiff, heavily damped spring settles too (20 Hz, damping 2, at 120 Hz sub-steps)', () => {
@@ -1098,6 +1112,24 @@ describe('a model without soft parts', () => {
     const other = bare({ soft: { shifts: [{ kind: 'cheek' }] }, model: { expressions: [{ id: 'shy' }] } })
     other.carryMotion(was)
     assert.equal(other.runFace, null)
+  })
+
+  it('carryMotion filters missing faces; stepReaction hides while away and allows smile when smileChosen is on', () => {
+    const was = bare({ reactFaces: [{ id: 'shy', shown: 0.8, going: false }, { id: 'pout', shown: 0.5, going: true }], pressN: 2, runFace: null })
+    const next = bare({ soft: { shifts: [{ kind: 'cheek' }] }, model: { expressions: [{ id: 'shy' }] } })
+    next.carryMotion(was)
+    assert.deepEqual(next.reactFaces, shy())
+    const p = bare({
+      time: 0.5, tuning: {}, smileChosen: true, away: 0,
+      model: { expressions: [{ id: 'smile' }, { id: 'shy' }] },
+      touchReaction: { expression: 'smile', weight: 0.8, tap: 1.2 },
+      soft: { hasCheeks: true, held: {}, touchT: { down: 0, up: -Infinity, cancel: false } },
+    })
+    for (let i = 0; i < 15; i++) p.stepReaction(1 / 60, 1)
+    assert.deepEqual(p.touchReactionShown, { expression: 'smile', weight: 0.8 })
+    p.away = 1
+    for (let i = 0; i < 20; i++) p.stepReaction(1 / 60, 1)
+    assert.equal(p.touchReactionShown, null)
   })
 })
 

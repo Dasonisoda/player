@@ -133,10 +133,15 @@ export const MASS_PAIR = { hz: [0.92, 0.7, 1], gain: [0.9, 0.5, 1] } as const
 export const MASS_SCALED = { head: 1 / 50, breath: 1 / 50, talk: 1 / 2 } as const
 /** the kinds this player plays */
 export const PART_KINDS: readonly string[] = ['ear', 'cheek', 'mass']
-/** every field name a 4.3 part has: a part that `needs` a name not here is for a newer player */
-export const PART_FIELDS: ReadonlySet<string> = new Set(['kind', 'id', 'needs', 'cuts', 'pins', 'mask', 'avoid',
-  'spine', 'width', 'twitch_every', ...Object.keys(EAR), 'center', 'radius', 'reach', ...Object.keys(CHEEK),
-  'lobes', 'band', 'pair', 'head', 'breath', 'talk', 'max', ...Object.keys(MASS)])
+const SHARED_FIELDS = ['kind', 'id', 'needs', 'cuts', 'pins', 'mask', 'avoid'] as const
+const KIND_FIELDS: Readonly<Record<Part['kind'], ReadonlySet<string>>> = {
+  ear: new Set([...SHARED_FIELDS, 'spine', 'width', 'twitch_every', ...Object.keys(EAR)]),
+  cheek: new Set([...SHARED_FIELDS, 'center', 'radius', 'reach', ...Object.keys(CHEEK)]),
+  mass: new Set([...SHARED_FIELDS, 'lobes', 'band', 'pair', 'head', 'breath', 'talk', 'max', ...Object.keys(MASS)]),
+}
+/** every field name a 4.3 part has: a part that `needs` a name its kind does not know is for a newer player
+ *  @internal */
+export const PART_FIELDS: ReadonlySet<string> = new Set([...KIND_FIELDS.ear, ...KIND_FIELDS.cheek, ...KIND_FIELDS.mass])
 /** a part's id: as a layer's (the schema's id) */
 const ID = /^[A-Za-z][A-Za-z0-9_]{0,63}$/
 /** tuning.parts above this counts as this: the parts' motion at twice its own is as far as a picture bends cleanly */
@@ -195,7 +200,7 @@ export function readParts(model: { canvas: [number, number]; rig?: { parts?: unk
     if (d.needs != null) {
       const n = d.needs
       if (!Array.isArray(n) || n.length > LIMITS.needs || !n.every((f) => typeof f === 'string')) { bad(`its needs is not a list of at most ${LIMITS.needs} names`); continue }
-      if (n.some((f) => !PART_FIELDS.has(f as string))) continue  // for a newer player, as a kind it does not know
+      if (n.some((f) => !KIND_FIELDS[kind].has(f as string))) continue  // for a newer player, as a kind it does not know
     }
     if (!id) { bad('its id is missing, not an id, or used twice'); continue }
     // a number field: null or missing its default, a number brought into its range, anything else not valid
@@ -1028,7 +1033,9 @@ export class SoftRig {
    *  At gain 0 the part is at rest, at once */
   step(R: TurnRun, k: SoftInput) {
     if (!(k.gain > 0)) { this.rest(R); return }
+    if (!Number.isFinite(k.root[0]) || !Number.isFinite(k.root[1])) { this.rest(R); return }
     const D = R.def, dt = k.dt
+    if (!(dt > 0)) return
     this.follow(R, k.root[0], k.root[1], dt)
     const w = 2 * Math.PI * D.hz, z = D.damp
     const rest = -Math.min(1, D.hang * k.gain) * k.roll
@@ -1044,7 +1051,7 @@ export class SoftRig {
     if (R.theta > m + rest) { R.theta = m + rest; R.omega = Math.min(0, R.omega) }
     if (R.theta < -m + rest) { R.theta = -m + rest; R.omega = Math.max(0, R.omega) }
     if (!Number.isFinite(R.theta) || !Number.isFinite(R.omega) || !Number.isFinite(R.a[0] + R.a[1] + R.v[0] + R.v[1])) this.rest(R)
-    else if (Math.abs(R.theta) < REST_ANGLE && Math.abs(R.omega) < REST_SPEED && !R.pulses.length) { R.theta = 0; R.omega = 0 }
+    else if (Math.abs(rest) < REST_ANGLE && Math.abs(R.theta) < REST_ANGLE && Math.abs(R.omega) < REST_SPEED && !R.pulses.length) { R.theta = 0; R.omega = 0 }
   }
 
   /** One physics sub-step of a cheek or a mass. A mass: its middle's place where the body puts it (`root`), the mouth and

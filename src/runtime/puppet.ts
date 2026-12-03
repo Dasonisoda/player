@@ -662,6 +662,9 @@ export class Puppet {
    *  the touch reaction does not show over it
    *  @internal */
   smileChosen = false
+  /** set by a player while dozing (setAway, 0..1): hides the touch reaction like any other expression
+   *  @internal */
+  away = 0
   /** the head's roll as the last frame drew it (cos, sin): a drag is turned into the parts' rest frame by it */
   private softRoll: [number, number] = [1, 0]
   /** the keyforms the keys were measured from, kept to measure them again when turn, nod, fringe or hairRest changes
@@ -852,9 +855,10 @@ export class Puppet {
     if (this.soft && b.soft) this.soft.carry(b.soft, this.time, partsGains(this.tuning ?? {}).cheek)
     // the touch reaction goes on only onto a model with cheeks (another shows none: what it showed goes at once)
     const cheeks = this.soft?.hasCheeks ?? !!this.soft?.shifts.some((R) => R.kind === 'cheek')
-    this.reactFaces = cheeks ? b.reactFaces.map((f) => ({ ...f })) : []; this.pressN = cheeks ? b.pressN : 0
+    const hasExpr = (id: string) => !this.model?.expressions || this.model.expressions.some((e) => e.id === id)
+    this.reactFaces = cheeks ? b.reactFaces.filter((f) => hasExpr(f.id)).map((f) => ({ ...f })) : []; this.pressN = cheeks ? b.pressN : 0
     // the run's drawn face goes on where this model has it
-    this.runFace = cheeks && b.runFace !== null && this.model?.expressions?.some((e) => e.id === b.runFace) ? b.runFace : null
+    this.runFace = cheeks && b.runFace !== null && !!this.model?.expressions?.some((e) => e.id === b.runFace) ? b.runFace : null
     this.ownFace = cheeks ? b.ownFace : null
     this.pv.roll = NaN
   }
@@ -2103,8 +2107,9 @@ export class Puppet {
     if (!(cheekGain > 0) || (ids && !ids.tap && !ids.pool.length && this.runFace === null && !ids.poke && !ids.many && !ids.hold)) { this.reactFaces = []; return }
     const held = !!S!.held, t = S!.touchT
     const id = ids ? reactionPick(ids, this.pressN, t, held, this.time, this.runFace) : null
-    const other = this.smileChosen || Object.entries(this.expr).some(([k, v]) => k !== id && v > 0.01)
-    const on = id !== null ? reactionOn(this.time, t, held, this.touchReaction, other) : 0
+    const other = (this.smileChosen && id !== 'smile') || Object.entries(this.expr).some(([k, v]) => k !== id && v > 0.01)
+    const keep = Math.max(0, Math.min(1, 1 - (this.away || 0)))
+    const on = id !== null ? reactionOn(this.time, t, held, this.touchReaction, other) * keep : 0
     this.reactFaces = stepReactions(this.reactFaces, id, on, dt)
   }
   /** the touch reaction's face on top and its weight as shown now; null when none shows */
@@ -2124,8 +2129,8 @@ export class Puppet {
     const S = this.soft
     if (!S || !this.model) return false
     if (phase === 'down') {
-      if (!Number.isFinite(x) || !Number.isFinite(y) || !(partsGains(this.tuning).cheek > 0)) return false
-      const face = this.byId.get('face')
+      if (!(S.hasCheeks ?? S.shifts.some((R) => R.kind === 'cheek')) || !Number.isFinite(x) || !Number.isFinite(y) || !(partsGains(this.tuning).cheek > 0)) return false
+      const face = this.byId.get('face') ?? this.layers.find((L) => L.def.group === 'head' && L.inParts?.some((s) => S.runs[s.k].kind === 'cheek') && this.shown(L))
       const rest = (face && restOn({ id: face.def.id, group: face.def.group, rest: face.rest, out: face.out, tri: face.tri }, x, y)) || [x, y]
       let best: (typeof S.shifts)[number] | null = null, most = TAKE
       for (const R of S.shifts) {

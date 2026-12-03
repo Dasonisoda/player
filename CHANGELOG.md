@@ -38,11 +38,11 @@ presses and pulls, and soft masses that sway with the body. A page written for 0
   `setTuning`: 0 turns them off and the picture is as without them; each setting counts up to 2, and a kind moves at
   most twice as far as the model's.
   `player.model.parts` lists the parts a model has, so a page offers the settings only where they do something.
-- **`partsSeed`** (an option, and `player.partsSeed` for the next load): the ears twitch at the same moments and a
+- **`partsSeed`** (a `Player` option, and `player.partsSeed` for the next load): the ears twitch at the same moments and a
   touch reaction's `expressions` draw the same on every run, for tests and recordings.
 - **Format 4.3**: `rig.parts` and `tuning.parts`, `parts_ear`, `parts_cheek`, `parts_mass` in the schema (in a v3 file,
   `partsEar`, `partsCheek`, `partsMass`). Readers up to 0.6.1 ignore them and draw the same picture, the parts still.
-- `@livliv-dev/player/runtime`: `readParts`, `partsGain` and `PART_KINDS` with their types; on `Puppet`, `parts`,
+- `@livliv-dev/player/runtime`: `readParts`, `partsGain` and `PART_KINDS` with their types (`Part`, `Ear`, `Cheek`, `Mass`, `TouchReaction`, …); on `Puppet`, `parts`,
   `partsSeed`, `touch()`, `touching`, `touchAt`, `touchReaction` and `touchReactionShown`; `LivelyIdle.hold`, which a
   page driving the runtime itself sets from `puppet.touching` each frame.
 - Limits for `rig.parts` as untrusted input: 32 entries, 8 ears, 4 cheeks, 2 masses, 16 points a spine or a pin's line,

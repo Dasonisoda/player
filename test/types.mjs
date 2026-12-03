@@ -23,7 +23,7 @@ import { BODY_LIMIT, BodyPlayer, LivLivError as FromBody, type Body } from '${na
 import { PngBody } from '${name}/png'
 import { VrmBody } from '${name}/vrm'
 import * as runtimeEntry from '${name}/runtime'
-import { Puppet, LIMITS, V, keyformsFit, readModel, readParts, LivelyIdle, IDLE_STYLE, FaceTracker, VoiceMeter, SpeechPlayer, TalkMotion, ActionPlayer, brand, type MeshView, type LayerHit, type Fit as RuntimeFit, type EarDef, type Ear, type Part } from '${name}/runtime'
+import { Puppet, LIMITS, V, keyformsFit, readModel, readParts, LivelyIdle, IDLE_STYLE, FaceTracker, VoiceMeter, SpeechPlayer, TalkMotion, ActionPlayer, brand, type MeshView, type LayerHit, type Fit as RuntimeFit, type EarDef, type Ear, type Part, type TouchReaction as RuntimeTouchReaction } from '${name}/runtime'
 declare const canvas: HTMLCanvasElement
 const player = new Player(canvas, { parameterProfile: {} })
 player.parameterProfile = { angleX: { input: [-20, 20], output: [-30, 30], curve: 1, smoothing: .2 } }
@@ -47,6 +47,8 @@ const png = new PngBody({ pixelated: true })
 png.pixelated = false
 const body: Body = png
 const bodyPlayer = new BodyPlayer(canvas, body)
+// @ts-expect-error partsSeed is Player-only, not on BodyPlayerOptions
+void new BodyPlayer(canvas, body, { partsSeed: 1 })
 const anchor = player.getAnchor('head')
 const bodyAnchor = bodyPlayer.getAnchor('body')
 void [anchor?.rotation, anchor?.scale, bodyAnchor?.x]
@@ -141,6 +143,8 @@ const hit: LayerHit | undefined = puppet.layersAt(1, 2, { solid: 3 }).layers[0]
 const rgba: [number, number, number, number] | null = puppet.rgbaAt('face', 1, 2)
 puppet.prewarm = true; puppet.retune()
 const fit: RuntimeFit = 'whole'
+const rtReact: RuntimeTouchReaction = { expression: 'shy', weight: 0.8, tap: 1.2 }
+void rtReact
 const read: Part[] = readParts({ canvas: [1024, 1024], rig: { parts: [{ kind: 'ear', id: 'ear_L', spine: [[330, 300], [210, 40]], width: [120, 45] } satisfies EarDef] } })
 const ears: Ear[] = read.filter((p): p is Ear => p.kind === 'ear')
 const played: { id: string; kind: string }[] = puppet.parts

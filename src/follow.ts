@@ -63,7 +63,7 @@ export class Idle {
   }
 
   /** the pointer left the page */
-  leave() { if (!this.held) this.lv.pointer.on = false; this.turn = { x: 0, y: 0 } }
+  leave() { if (!this.held && !this.lv.hold) this.lv.pointer.on = false; this.turn = { x: 0, y: 0 } }
 
   /** looks toward (x, y), each -1..1 from the canvas center (y up), and keeps looking there; null lets go */
   lookAt(p: Seen, x: number | null, y: number, w: number, h: number) {
