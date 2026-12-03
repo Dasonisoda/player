@@ -187,7 +187,7 @@ not a number counts as the default.
 - `setExpression(id, weight = 1): boolean`: eases over to that expression (ids from `expressions`; `null` = neutral).
   Returns false for an id the model doesn't have.
 - `expressions[].hotkey`: the key a LivLiv model's owner suggests for that expression, `"1"` to `"9"`, when the model
-  names one. VRM and PNGTuber characters have none. See [Keys](#keys-and-obs-livliv-devplayerkeys).
+  names one. VRM and PNGTuber characters have none. See [Streaming](#streaming).
 - `act(action, strength = 1)`: a short move over whatever else drives the character: `'nod'`, `'shake'`, `'tilt'`, `'hop'`, `'shy'`.
 - `setAway(on)`: dozes (eyes closed, head down, a slow breath, expressions hidden), easing in, until `setAway(false)`.
 - `lookAt(x, y)`: looks toward a point, each -1..1 from the canvas center (y up), and keeps looking there instead
@@ -408,28 +408,11 @@ the way livliv.ai shows it, so screenshots and recordings of the canvas carry it
 The mark is part of the package's licence (`meta.license`), not a lock: the player draws what the package asks for and
 has no switch to hide it. A package without it is exported from a paid plan.
 
-## Keys, and OBS: `@livliv-dev/player/keys`
+## Streaming
 
-Keyboard shortcuts, for a page that wants them: nothing listens until it calls `bindKeys()`, and a page that never
-imports this entry plays exactly as before. The digits show the model's expressions by their `hotkey` (a model that
-names none: its expressions in order); the digit of the one these keys showed, pressed again, goes back to none, and so
-does `0`. Letters you pick play actions. It works for `Player` and `BodyPlayer`.
-
-```js
-import { bindKeys } from '@livliv-dev/player/keys'
-
-const unbind = bindKeys(player, { actions: { q: 'nod', w: 'shake', e: 'tilt', r: 'hop' } })
-// later: unbind()
-```
-
-Options: `target` (where to listen, default `window`), `expressions: false` (leave the digits alone, and free them for
-actions), and `actions` (one character per key, either case, to `'nod'`, `'shake'`, `'tilt'`, `'hop'` or `'shy'`).
-A key held down repeats nothing, keys with Ctrl, Meta or Alt are left alone, and so are keys typed into an input,
-textarea, select or anything editable. The entry is about 1 KB and shares no code with the others.
-
-**In OBS.** A Browser Source gets keys only while you interact with it (right-click it, *Interact*), and OBS's own
-hotkeys don't reach the page. To switch expressions live during a stream, use
-[VTuber Stage](https://github.com/livliv-dev/vtuber-stage), which has hotkeys and an OBS output.
+The player has no hotkeys of its own. To stream a character, with hotkeys and an OBS output, use
+[VTuber Stage](https://github.com/livliv-dev/vtuber-stage), which is built on this player. A page that wants keys of
+its own can pair `expressions[].hotkey` with `setExpression()`.
 
 ## Lip sync: `@livliv-dev/player/voice`
 
